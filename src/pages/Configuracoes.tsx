@@ -207,7 +207,7 @@ function WorkdaySection() {
   );
 }
 
-const OPTIONAL_COLLECTIONS: string[] = ['notion_sync_state', 'person_metrics'];
+const OPTIONAL_COLLECTIONS: string[] = ['notion_sync_state', 'person_metrics', 'person_calls', 'call_goals'];
 
 const TABS = [{ value: 'geral', label: 'Geral' }, { value: 'jornada', label: 'Jornada' }, { value: 'organizacao', label: 'Organização' }, { value: 'dados', label: 'Dados' }] as const;
 type Tab = (typeof TABS)[number]['value'];

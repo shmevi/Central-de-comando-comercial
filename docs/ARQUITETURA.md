@@ -80,7 +80,7 @@ Lucide · Recharts · jsPDF (PDF) · Supabase JS · fontes Inter e Barlow Conden
 ## Modelo de dados
 
 Todas as tabelas têm `id`, `user_id`, `created_at`, `updated_at`, `is_demo`, `external_ref`.
-Tipos completos em `src/domain/types.ts`; DDL em `supabase/migrations/` (0001 base, 0002 Notion, 0003 relatórios/logo, 0004 logo 5 MB, 0005 vínculo Notion, 0006 atribuição, 0007 números da equipe, 0008 dias sem rotina — `settings.routine_off_dates`).
+Tipos completos em `src/domain/types.ts`; DDL em `supabase/migrations/` (0001 base, 0002 Notion, 0003 relatórios/logo, 0004 logo 5 MB, 0005 vínculo Notion, 0006 atribuição, 0007 números da equipe, 0008 dias sem rotina — `settings.routine_off_dates`, 0009 ligações — `person_calls` e `call_goals`).
 
 > **Recrutamento** e **Sistemas e Melhorias** foram retirados da interface (menu, rotas e telas). As tabelas
 > `candidates`, `interviews`, `systems` e `improvements` **continuam no banco com os dados intactos** e entram no backup.
@@ -89,6 +89,11 @@ Tipos completos em `src/domain/types.ts`; DDL em `supabase/migrations/` (0001 ba
 |---|---|---|
 | person_metrics | person_id, institution_id, month (dia 1), leads, enrollments, revenue (opcional), notes | RLS por usuário; 1 por pessoa × instituição × mês; valores ≥ 0; pessoa e instituição do mesmo usuário; apagar instituição com lançamentos é recusado |
 | feedbacks.metrics_snapshot | `{ taken_at, institution_id, months[] }` só com valores digitados | default `{}` (inserts antigos continuam válidos) |
+
+| Tabela (0009) | Campos-chave | Regras |
+|---|---|---|
+| person_calls | person_id, institution_id, date, calls, notes | RLS por usuário; 1 por pessoa × instituição × dia; 0 a 10.000; dia sem registro = sem linha; soma/média/ritmo calculados em `lib/calls.ts` |
+| call_goals | person_id, institution_id, month (dia 1), goal | RLS por usuário; 1 por pessoa × instituição × mês; meta > 0; mês sem meta herda a última anterior |
 
 **Feedback em números** (`src/lib/metrics.ts`, funções puras): conversão = matrículas ÷ leads; ticket = valor ÷ matrículas —
 sempre calculados, nunca gravados. Divisor 0 ou valor vazio → "—"; mês sem lançamento fica vazio (sem zero ou estimativa);

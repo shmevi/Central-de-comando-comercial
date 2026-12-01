@@ -17,8 +17,10 @@ import { fmtDate, todayISO } from '@/lib/time';
 import { cn, nowIso } from '@/lib/utils';
 import { checkPin } from '@/lib/pin';
 import { MetricsTab } from '@/features/metrics/MetricsTab';
+import { CallsTab } from '@/features/calls/CallsTab';
 import { FeedbackMetricsPanel, FeedbackMetricsSummary, hasSnapshot, snapshotFor } from '@/features/metrics/FeedbackMetrics';
 
+type Tab = 'pessoas' | 'numeros' | 'ligacoes' | 'feedbacks';
 /** Iniciais para o avatar (até 2 letras). */
 const initials = (name: string) => name.trim().split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join('') || '?';
 
@@ -142,8 +144,8 @@ export default function Equipes() {
   const toast = useToast();
   const [params, setParams] = useSearchParams();
   const aba = params.get('aba');
-  const tab: 'pessoas' | 'numeros' | 'feedbacks' = aba === 'numeros' || aba === 'feedbacks' ? aba : 'pessoas';
-  const setTab = (t: 'pessoas' | 'numeros' | 'feedbacks') => { const n = new URLSearchParams(params); if (t === 'pessoas') n.delete('aba'); else n.set('aba', t); n.delete('feedback'); setParams(n, { replace: true }); };
+  const tab: Tab = aba === 'numeros' || aba === 'feedbacks' || aba === 'ligacoes' ? aba : 'pessoas';
+  const setTab = (t: Tab) => { const n = new URLSearchParams(params); if (t === 'pessoas') n.delete('aba'); else n.set('aba', t); n.delete('feedback'); setParams(n, { replace: true }); };
   const [q, setQ] = React.useState('');
   const [unlocked, setUnlocked] = React.useState(unlockedThisSession);
   const [editP, setEditP] = React.useState<Person | null>(null); const [newP, setNewP] = React.useState(false);
@@ -170,10 +172,10 @@ export default function Equipes() {
   return (
     <div>
       <PageHeader title="Equipes e Feedbacks" subtitle={`${ps.length} ${ps.length === 1 ? 'pessoa' : 'pessoas'}`}
-        actions={<><Segmented label="Seção" value={tab} onChange={setTab} options={[{ value: 'pessoas', label: 'Pessoas' }, { value: 'numeros', label: 'Números' }, { value: 'feedbacks', label: 'Feedbacks' }]} />
+        actions={<><Segmented label="Seção" value={tab} onChange={setTab} options={[{ value: 'pessoas', label: 'Pessoas' }, { value: 'numeros', label: 'Números' }, { value: 'ligacoes', label: 'Ligações' }, { value: 'feedbacks', label: 'Feedbacks' }]} />
           {tab === 'pessoas' ? <Button onClick={() => setNewP(true)}><UserPlus size={16} />Pessoa</Button> : tab === 'feedbacks' && !restricted && <Button onClick={() => setNewF('')}><MessageSquarePlus size={16} />Feedback</Button>}</>} />
       <SearchInput id="busca-eq" className="mb-3 max-w-md" placeholder="Buscar por nome…" value={q} onChange={setQ} />
-      {people.error ? <ErrorState message={people.error} onRetry={people.reload} /> : people.loading ? <Loading /> : tab === 'numeros' ? <MetricsTab q={q} /> : tab === 'pessoas' ? (
+      {people.error ? <ErrorState message={people.error} onRetry={people.reload} /> : people.loading ? <Loading /> : tab === 'numeros' ? <MetricsTab q={q} /> : tab === 'ligacoes' ? <CallsTab q={q} /> : tab === 'pessoas' ? (
         ps.length === 0 ? <EmptyState title="Nenhuma pessoa" description="Cadastre a equipe comercial e vincule cada pessoa às instituições em que atua." action={<Button onClick={() => setNewP(true)}><Plus size={16} />Pessoa</Button>} /> : (
           <ul className="grid gap-2 lg:grid-cols-2 [&>*]:min-w-0">
             {ps.map((p) => {

@@ -13,7 +13,7 @@ export const ROUTE_DATA: Record<string, readonly Collection[]> = {
   '/rotina': ['routine_blocks', 'routine_templates'],
   '/agenda': ['agenda_events', 'meetings'],
   '/tarefas': ['tasks', 'notion_sync_state', 'objectives'],
-  '/equipes': ['people', 'feedbacks', 'person_metrics'],
+  '/equipes': ['people', 'feedbacks', 'person_metrics', 'person_calls', 'call_goals'],
   '/treinamentos': ['trainings', 'people'],
   '/reunioes': ['meetings'],
   '/okrs': ['objectives', 'notion_sync_state'],

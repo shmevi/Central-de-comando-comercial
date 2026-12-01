@@ -139,6 +139,23 @@ export interface PersonMetric extends BaseEntity {
   notes: string;
 }
 
+/** Ligações de um vendedor num DIA (por instituição). Dia sem registro = sem linha. Migration 0009. */
+export interface PersonCall extends BaseEntity {
+  person_id: ID;
+  institution_id: ID;
+  date: string; // yyyy-mm-dd
+  calls: number;
+  notes: string;
+}
+
+/** Meta de ligações do MÊS (por vendedor × instituição). Sem meta no mês = vale a última definida antes. */
+export interface CallGoal extends BaseEntity {
+  person_id: ID;
+  institution_id: ID;
+  month: string; // yyyy-mm-01
+  goal: number;
+}
+
 /** Foto dos lançamentos no momento do feedback. */
 export interface MetricsSnapshot {
   taken_at: string;
@@ -385,6 +402,8 @@ export interface EntityMap {
   people: Person;
   feedbacks: Feedback;
   person_metrics: PersonMetric;
+  person_calls: PersonCall;
+  call_goals: CallGoal;
   candidates: Candidate;
   interviews: Interview;
   trainings: Training;
@@ -403,6 +422,6 @@ export interface EntityMap {
 export type Collection = keyof EntityMap;
 export const COLLECTIONS: Collection[] = [
   'institutions', 'tasks', 'routine_templates', 'routine_blocks', 'agenda_events', 'notes',
-  'people', 'feedbacks', 'person_metrics', 'candidates', 'interviews', 'trainings', 'meetings', 'systems',
+  'people', 'feedbacks', 'person_metrics', 'person_calls', 'call_goals', 'candidates', 'interviews', 'trainings', 'meetings', 'systems',
   'improvements', 'objectives', 'projects', 'sync_logs', 'review_queue', 'notion_sync_state', 'report_entries', 'settings',
 ];

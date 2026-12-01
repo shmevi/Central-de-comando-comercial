@@ -6,6 +6,7 @@ import { nowIso, pool } from '@/lib/utils';
 import type { RepositoryError } from './repository';
 import { todayISO, addDays } from '@/lib/time';
 import { periodMonths } from '@/lib/metrics';
+import { workdays } from '@/lib/calls';
 
 /** Cria a configuração inicial na primeira execução (por usuário). Resolve `true` se criou algo. */
 let seeding: Promise<boolean> | null = null;
@@ -67,11 +68,28 @@ export async function seedDemo() {
       { ...demo, person_id: p2.id, institution_id: inst, month: m, leads: sampleB[i][0], enrollments: sampleB[i][1], revenue: sampleB[i][2], notes: '' },
     ]));
   } catch { /* banco sem a migration 0007: a demonstração segue sem números */ }
+  // Ligações FICTÍCIAS (is_demo) dos dias úteis do mês até ontem, e metas do mês. Um dia sem registro, de propósito.
+  if (inst) try {
+    const m01 = `${t.slice(0, 7)}-01`;
+    const days = workdays(m01).filter((d) => d < t);
+    await actions.createMany('person_calls', days.flatMap((d, i) => [
+      ...(i !== 2 ? [{ ...demo, person_id: p1.id, institution_id: inst, date: d, calls: 38 + ((i * 7) % 15), notes: '' }] : []),
+      { ...demo, person_id: p2.id, institution_id: inst, date: d, calls: 30 + ((i * 5) % 12), notes: '' },
+    ]));
+    await actions.createMany('call_goals', [
+      { ...demo, person_id: p1.id, institution_id: inst, month: m01, goal: 900 },
+      { ...demo, person_id: p2.id, institution_id: inst, month: m01, goal: 900 },
+    ]);
+  } catch { /* banco sem a migration 0009: a demonstração segue sem ligações */ }
   await actions.create('feedbacks', { ...demo, person_id: p1.id, institution_id: inst, date: t, positives: 'Exemplo: boa abordagem inicial.', to_develop: 'Exemplo: contorno de objeções de preço.', action_plan: 'Exemplo: role-play semanal.', deadline: addDays(t, 14), status: 'aberto', reviews: [], confidential: true });
   await actions.create('objectives', { ...demo, title: 'Objetivo de demonstração', institution_id: inst, cycle: '2026-T4', owner: 'Coordenação', key_results: [{ id: 'kr1', title: 'Exemplo de KR com meta', start: 0, target: 100, current: 40, unit: 'matrículas' }, { id: 'kr2', title: 'Exemplo de KR sem meta definida', start: 0, target: null, current: null, unit: '' }] });
 }
 
 export async function removeDemo() {
+  // Ligações e metas (dependem das pessoas). Tolerante: as tabelas só existem depois da migration 0009.
+  for (const c of ['person_calls', 'call_goals'] as const) {
+    try { await load(c); await pool((await repo(c).list()).filter((x) => x.is_demo), 6, (x) => actions.remove(c, x.id)); } catch { /* sem a 0009 */ }
+  }
   // Números primeiro (dependem das pessoas). Tolerante: a tabela só existe depois da migration 0007.
   try {
     await load('person_metrics');

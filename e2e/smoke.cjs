@@ -1,7 +1,7 @@
 // Teste de fumaça E2E: node e2e/smoke.cjs [baseURL]  (requer `npm run dev` ativo)
 const { chromium } = require('playwright');
 const BASE = process.argv[2] || 'http://localhost:5173';
-const ROUTES = ['/', '/rotina', '/agenda', '/tarefas', '/equipes', '/equipes?aba=numeros', '/treinamentos', '/reunioes', '/okrs', '/projetos', '/relatorios', '/integracoes', '/configuracoes'];
+const ROUTES = ['/', '/rotina', '/agenda', '/tarefas', '/equipes', '/equipes?aba=numeros', '/equipes?aba=ligacoes', '/treinamentos', '/reunioes', '/okrs', '/projetos', '/relatorios', '/integracoes', '/configuracoes'];
 let fails = 0;
 const recifeToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Recife' }).format(new Date());
 const isoMinusDays = (iso, n) => { const d = new Date(`${iso}T12:00:00Z`); d.setUTCDate(d.getUTCDate() - n); return d.toISOString().slice(0, 10); };
@@ -350,6 +350,28 @@ const ok = (c, m) => { console.log(`${c ? '✔' : '✘'} ${m}`); if (!c) fails++
     await p.setViewportSize({ width: 360, height: 780 }); await p.goto(personUrl); await p.waitForSelector('text=Mês a mês');
     ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'página da pessoa sem rolagem horizontal em 360px');
     await p.setViewportSize({ width: 1366, height: 900 });
+  }
+
+  // Ligações: registrar o dia → atualiza sem duplicar → meta do mês → "Meta batida" → vazio apaga o registro
+  {
+    const NOME = 'Pessoa Números E2E';
+    const pid = await p.evaluate((n) => JSON.parse(localStorage.getItem('ccc:v1:people') || '[]').find((x) => x.name === n)?.id, NOME);
+    const mineCalls = () => p.evaluate((id) => JSON.parse(localStorage.getItem('ccc:v1:person_calls') || '[]').filter((r) => r.person_id === id), pid);
+    await p.goto(BASE + '/equipes?aba=ligacoes'); await p.waitForSelector('text=Registrar ligações do dia');
+    await p.getByRole('combobox', { name: /^Instituição/ }).first().selectOption({ label: 'CPPEM' }); await p.waitForTimeout(200);
+    const input = p.getByLabel(new RegExp(`^Ligações de ${NOME} em`));
+    await input.fill('45'); await p.click('button:has-text("Salvar ligações")'); await p.waitForTimeout(300);
+    ok((await mineCalls()).length === 1 && (await mineCalls())[0].calls === 45, 'ligações do dia gravadas');
+    await input.fill('50'); await p.click('button:has-text("Salvar ligações")'); await p.waitForTimeout(300);
+    ok((await mineCalls()).length === 1 && (await mineCalls())[0].calls === 50, 'mesmo dia: atualiza sem duplicar');
+    await p.click(`button[aria-label="Definir meta de ${NOME}"]`);
+    await p.getByLabel(new RegExp(`^Meta de ${NOME} em`)).fill('40'); await p.click('button[aria-label="Salvar meta"]'); await p.waitForTimeout(300);
+    const row = p.locator(`li:has(button[aria-label="Alterar meta de ${NOME}"])`);
+    ok(await row.locator('text=Meta batida').count() === 1 && await row.locator('text=/50.*de 40/').count() === 1, 'soma do mês contra a meta: "Meta batida"');
+    await input.fill('x'); await p.click('button:has-text("Salvar ligações")');
+    ok(await p.locator('text=Use um número inteiro').count() === 1, 'valor inválido é recusado');
+    await input.fill(''); await p.click('button:has-text("Salvar ligações")'); await p.waitForTimeout(300);
+    ok((await mineCalls()).length === 0, 'apagar o número remove o registro do dia (sem zero inventado)');
   }
 
   // Logo personalizada (modo local): escolher, prévia, persistir e remover
