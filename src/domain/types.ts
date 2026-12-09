@@ -156,6 +156,52 @@ export interface CallGoal extends BaseEntity {
   goal: number;
 }
 
+/** Canal de disparo: API oficial (com custo por lead) ou Evolution API (sem custo). Migration 0010. */
+export type DispatchChannel = 'api' | 'evolution';
+
+/** Rotina de disparos: o que uma BU dispara num dia útil (1 = segunda … 5 = sexta). */
+export interface DispatchPlan extends BaseEntity {
+  institution_id: ID;
+  weekday: number;
+  time: string | null; // HH:MM
+  channel: DispatchChannel;
+  title: string;
+  audience: string;
+  active: boolean;
+  notes: string;
+}
+
+/** Disparo feito num dia. O gasto (leads × unit_cost) é calculado, nunca gravado. Evolution: unit_cost = 0. */
+export interface Dispatch extends BaseEntity {
+  institution_id: ID;
+  plan_id: ID | null;
+  date: string; // yyyy-mm-dd
+  channel: DispatchChannel;
+  title: string;
+  leads: number;
+  /** R$ por lead no momento do registro (vem do orçamento do mês; pode ser ajustado). */
+  unit_cost: number;
+  notes: string;
+}
+
+/** Orçamento do MÊS por BU e custo por lead da API. null = não definido (≠ zero). */
+export interface DispatchBudget extends BaseEntity {
+  institution_id: ID;
+  month: string; // yyyy-mm-01
+  budget: number | null;
+  api_cost_per_lead: number | null;
+}
+
+/** Arquivo enviado. `path`: caminho no bucket "arquivos" (Supabase) ou data URL (modo local). */
+export interface FileItem extends BaseEntity {
+  institution_id: ID | null;
+  name: string;
+  path: string;
+  size: number;
+  mime: string;
+  notes: string;
+}
+
 /** Foto dos lançamentos no momento do feedback. */
 export interface MetricsSnapshot {
   taken_at: string;
@@ -404,6 +450,10 @@ export interface EntityMap {
   person_metrics: PersonMetric;
   person_calls: PersonCall;
   call_goals: CallGoal;
+  dispatch_plans: DispatchPlan;
+  dispatches: Dispatch;
+  dispatch_budgets: DispatchBudget;
+  files: FileItem;
   candidates: Candidate;
   interviews: Interview;
   trainings: Training;
@@ -422,6 +472,6 @@ export interface EntityMap {
 export type Collection = keyof EntityMap;
 export const COLLECTIONS: Collection[] = [
   'institutions', 'tasks', 'routine_templates', 'routine_blocks', 'agenda_events', 'notes',
-  'people', 'feedbacks', 'person_metrics', 'person_calls', 'call_goals', 'candidates', 'interviews', 'trainings', 'meetings', 'systems',
+  'people', 'feedbacks', 'person_metrics', 'person_calls', 'call_goals', 'dispatch_plans', 'dispatches', 'dispatch_budgets', 'files', 'candidates', 'interviews', 'trainings', 'meetings', 'systems',
   'improvements', 'objectives', 'projects', 'sync_logs', 'review_queue', 'notion_sync_state', 'report_entries', 'settings',
 ];

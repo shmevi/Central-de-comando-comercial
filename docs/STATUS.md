@@ -6,6 +6,11 @@
   são marcados como feitos direto na lista de pendentes.
 - **Relatórios** diário (rotina concluída, blocos sem status, conquistas, destaques, pendências para amanhã, anotação final)
   e semanal (rotina da semana, conquistas, prioridades da próxima semana, gráfico de horas), com PDF/CSV.
+- **Disparos** — rotina de disparos de segunda a sexta por BU (canal API ou Evolution), registro diário dos leads
+  disparados (pela rotina ou avulso), orçamento e custo por lead da API por BU × mês, gasto calculado
+  (leads × custo por lead; Evolution sem custo), saldo, % usado, alerta a partir de 80% e CSV do mês.
+- **Arquivos** — envio (vários arquivos, arrastar e soltar), busca, download, edição de nome/BU/observação e exclusão.
+  No Supabase vão para o bucket privado `arquivos` (até 50 MB); no modo local ficam no navegador (até 1 MB).
 - **Logo personalizada** (Supabase Storage) e **fonte de identidade** (aguarda o arquivo `Capture it`, ver `src/assets/fonts/`).
 - **Removidos da interface:** Recrutamento, Sistemas e Melhorias, **Tarefas, OKRs e Integrações (Notion)** — menu, rotas,
   telas, Missão do dia, busca, relatórios e leitura automática do Notion. Os dados no banco (`tasks`, `objectives`,

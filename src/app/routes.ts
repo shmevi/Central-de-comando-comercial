@@ -10,6 +10,8 @@ import { ROUTE_DATA } from '@/data/prefetch';
 export const PAGE_LOADERS = {
   '/rotina': () => import('@/pages/Rotina'),
   '/agenda': () => import('@/pages/Agenda'),
+  '/disparos': () => import('@/pages/Disparos'),
+  '/arquivos': () => import('@/pages/Arquivos'),
   '/equipes': () => import('@/pages/Equipes'),
   '/equipes/:personId': () => import('@/pages/EquipePessoa'),
   '/treinamentos': () => import('@/pages/Treinamentos'),

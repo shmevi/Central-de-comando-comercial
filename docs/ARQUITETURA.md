@@ -80,7 +80,7 @@ Lucide · Recharts · jsPDF (PDF) · Supabase JS · fontes Inter e Barlow Conden
 ## Modelo de dados
 
 Todas as tabelas têm `id`, `user_id`, `created_at`, `updated_at`, `is_demo`, `external_ref`.
-Tipos completos em `src/domain/types.ts`; DDL em `supabase/migrations/` (0001 base, 0002 Notion, 0003 relatórios/logo, 0004 logo 5 MB, 0005 vínculo Notion, 0006 atribuição, 0007 números da equipe, 0008 dias sem rotina — `settings.routine_off_dates`, 0009 ligações — `person_calls` e `call_goals`).
+Tipos completos em `src/domain/types.ts`; DDL em `supabase/migrations/` (0001 base, 0002 Notion, 0003 relatórios/logo, 0004 logo 5 MB, 0005 vínculo Notion, 0006 atribuição, 0007 números da equipe, 0008 dias sem rotina — `settings.routine_off_dates`, 0009 ligações — `person_calls` e `call_goals`, 0010 disparos e arquivos — `dispatch_plans`, `dispatches`, `dispatch_budgets`, `files` e bucket `arquivos`).
 
 > **Recrutamento**, **Sistemas e Melhorias**, **Tarefas**, **OKRs** e **Integrações (Notion)** foram retirados da interface
 > (menu, rotas e telas). As tabelas `candidates`, `interviews`, `systems`, `improvements`, `tasks`, `objectives`,
@@ -95,6 +95,13 @@ Tipos completos em `src/domain/types.ts`; DDL em `supabase/migrations/` (0001 ba
 |---|---|---|
 | person_calls | person_id, institution_id, date, calls, notes | RLS por usuário; 1 por pessoa × instituição × dia; 0 a 10.000; dia sem registro = sem linha; soma/média/ritmo calculados em `lib/calls.ts` |
 | call_goals | person_id, institution_id, month (dia 1), goal | RLS por usuário; 1 por pessoa × instituição × mês; meta > 0; mês sem meta herda a última anterior |
+
+| Tabela (0010) | Campos-chave | Regras |
+|---|---|---|
+| dispatch_plans | institution_id, weekday (1–5), time, channel (api/evolution), title, audience, active | RLS por usuário; rotina seg–sex por BU |
+| dispatches | institution_id, plan_id, date, channel, title, leads, unit_cost | RLS por usuário; 1 por plano × dia; Evolution exige custo 0; gasto = leads × unit_cost calculado em `lib/dispatch.ts`, nunca gravado |
+| dispatch_budgets | institution_id, month (dia 1), budget, api_cost_per_lead | RLS por usuário; 1 por BU × mês; vazio ≠ zero; mês sem custo por lead herda o último anterior |
+| files | institution_id (opcional), name, path, size, mime, notes | RLS por usuário; arquivo no bucket privado `arquivos` em `<uid>/…` (50 MB) |
 
 **Feedback em números** (`src/lib/metrics.ts`, funções puras): conversão = matrículas ÷ leads; ticket = valor ÷ matrículas —
 sempre calculados, nunca gravados. Divisor 0 ou valor vazio → "—"; mês sem lançamento fica vazio (sem zero ou estimativa);

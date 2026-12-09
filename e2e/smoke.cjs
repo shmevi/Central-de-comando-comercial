@@ -1,7 +1,7 @@
 // Teste de fumaça E2E: node e2e/smoke.cjs [baseURL]  (requer `npm run dev` ativo)
 const { chromium } = require('playwright');
 const BASE = process.argv[2] || 'http://localhost:5173';
-const ROUTES = ['/', '/rotina', '/agenda', '/equipes', '/equipes?aba=numeros', '/equipes?aba=ligacoes', '/treinamentos', '/reunioes', '/projetos', '/relatorios', '/configuracoes'];
+const ROUTES = ['/', '/rotina', '/agenda', '/disparos', '/disparos?aba=rotina', '/disparos?aba=orcamento', '/arquivos', '/equipes', '/equipes?aba=numeros', '/equipes?aba=ligacoes', '/treinamentos', '/reunioes', '/projetos', '/relatorios', '/configuracoes'];
 let fails = 0;
 const recifeToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Recife' }).format(new Date());
 const isoMinusDays = (iso, n) => { const d = new Date(`${iso}T12:00:00Z`); d.setUTCDate(d.getUTCDate() - n); return d.toISOString().slice(0, 10); };
@@ -124,6 +124,62 @@ const ok = (c, m) => { console.log(`${c ? '✔' : '✘'} ${m}`); if (!c) fails++
   ok(dl.suggestedFilename().endsWith('.csv'), 'exporta CSV');
   const [dl2] = await Promise.all([p.waitForEvent('download'), p.click('button:has-text("PDF")')]);
   ok(dl2.suggestedFilename().endsWith('.pdf'), 'exporta PDF');
+
+  // Disparos: orçamento + custo por lead da API → rotina seg–sex → registrar leads → gasto calculado (Evolution sem custo)
+  {
+    // um dia útil do mês atual (para o gasto cair no orçamento deste mês)
+    const t = recifeToday(); const wd = (iso) => new Date(`${iso}T12:00:00Z`).getUTCDay();
+    let day = t; for (let i = 0; i < 7 && (wd(day) === 0 || wd(day) === 6 || day.slice(0, 7) !== t.slice(0, 7)); i++) { const d = new Date(`${day}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + (t.slice(8) > '20' ? -1 : 1)); day = d.toISOString().slice(0, 10); }
+    await p.goto(BASE + '/disparos?aba=orcamento'); await p.waitForSelector('text=Salvar orçamento');
+    const card = p.locator('form:has(input[aria-label="Orçamento do mês de CPPEM"])');
+    await p.fill('input[aria-label="Orçamento do mês de CPPEM"]', '1.000,00'); await p.fill('input[aria-label="Custo por lead API de CPPEM"]', '0,35');
+    await card.locator('button:has-text("Salvar orçamento")').click(); await p.waitForSelector('text=Orçamento de CPPEM salvo.');
+    const bud = await p.evaluate(() => JSON.parse(localStorage.getItem('ccc:v1:dispatch_budgets') || '[]'));
+    ok(bud.length === 1 && bud[0].budget === 1000 && bud[0].api_cost_per_lead === 0.35 && /-01$/.test(bud[0].month), 'orçamento do mês e custo por lead gravados');
+    await p.click('role=radio[name="Rotina"]'); await p.waitForSelector('section[aria-label="Segunda"]');
+    await p.click('button[aria-label="Adicionar disparo na segunda"]');
+    await p.locator('role=dialog >> select').first().selectOption({ label: 'CPPEM' });
+    await p.fill('role=dialog >> label:has-text("Campanha / disparo") >> xpath=following-sibling::input', 'Reengajamento E2E');
+    for (const d of ['Terça', 'Quarta', 'Quinta', 'Sexta']) await p.click(`role=dialog >> label:has-text("${d}")`);
+    await p.click('role=dialog >> button:has-text("Salvar")'); await p.waitForSelector('text=Disparo adicionado em 5 dias.');
+    ok(await p.locator('section[aria-label="Sexta"] >> text=Reengajamento E2E').count() === 1, 'rotina de segunda a sexta (um item em cada dia útil)');
+    await p.click('role=radio[name="Dia"]'); await p.waitForSelector('text=Rotina do dia');
+    await p.fill('label:has-text("Escolher data") input', day); await p.waitForTimeout(200);
+    await p.getByLabel('Leads disparados em Reengajamento E2E').fill('1.000'); await p.click('button:has-text("Registrar")');
+    await p.waitForSelector('text=Registrado: 1.000 leads');
+    ok(await p.locator('li:has-text("Reengajamento E2E") >> text=R$ 350,00').count() === 1, 'API: 1.000 leads × R$ 0,35 = R$ 350,00');
+    await p.click('button:has-text("Disparo avulso")');
+    await p.locator('role=dialog >> select').first().selectOption({ label: 'CPPEM' });
+    await p.locator('role=dialog >> select').nth(1).selectOption('evolution');
+    await p.fill('role=dialog >> label:has-text("Leads disparados") >> xpath=following-sibling::input', '2000');
+    await p.click('role=dialog >> button:has-text("Salvar")'); await p.waitForSelector('text=Disparo registrado.');
+    const ds = await p.evaluate(() => JSON.parse(localStorage.getItem('ccc:v1:dispatches') || '[]'));
+    ok(ds.length === 2 && ds.some((d) => d.channel === 'api' && d.unit_cost === 0.35 && d.leads === 1000 && d.plan_id) && ds.some((d) => d.channel === 'evolution' && d.unit_cost === 0 && d.leads === 2000) && ds.every((d) => !('cost' in d)), 'registros gravados (Evolution com custo zero; gasto nunca gravado)');
+    await p.click('role=radio[name="Orçamento"]'); await p.waitForSelector('text=Disparos do mês');
+    const cc = p.locator('.card:has(h2:text-is("CPPEM"))');
+    ok(await cc.locator('dd:text-is("R$ 350,00")').count() === 1 && await cc.locator('dd:text-is("R$ 650,00")').count() === 1 && await cc.locator('text=1.857 leads').count() === 1, 'orçamento: gasto R$ 350,00, saldo R$ 650,00 e 1.857 leads ainda cabem');
+    const [dlc] = await Promise.all([p.waitForEvent('download'), p.click('button:has-text("CSV do mês")')]);
+    ok(dlc.suggestedFilename().startsWith('disparos-'), 'exporta CSV dos disparos do mês');
+  }
+
+  // Arquivos: enviar → aparece → baixar com o nome original → editar BU → excluir; arquivo grande demais recusado (modo local)
+  {
+    await p.goto(BASE + '/arquivos'); await p.waitForSelector('text=Nenhum arquivo');
+    await p.setInputFiles('input[aria-label="Escolher arquivos para enviar"]', { name: 'leads dezembro.csv', mimeType: 'text/csv', buffer: Buffer.from('nome;telefone\nAna;81999990000\n') });
+    await p.waitForSelector('text=Arquivo enviado.');
+    ok(await p.locator('li:has-text("leads dezembro.csv")').count() === 1, 'arquivo enviado aparece na lista');
+    const [dlf] = await Promise.all([p.waitForEvent('download'), p.click('button[aria-label="Baixar leads dezembro.csv"]')]);
+    ok(dlf.suggestedFilename() === 'leads dezembro.csv', 'baixar devolve o arquivo com o nome original');
+    await p.click('button[aria-label="Editar leads dezembro.csv"]');
+    await p.locator('role=dialog >> select').selectOption({ label: 'UNICIVE' }); await p.click('role=dialog >> button:has-text("Salvar")');
+    await p.waitForSelector('text=Arquivo atualizado.');
+    ok(await p.locator('li:has-text("leads dezembro.csv") >> text=UNICIVE').count() === 1, 'arquivo ligado a uma BU');
+    await p.setInputFiles('input[aria-label="Escolher arquivos para enviar"]', { name: 'grande.bin', mimeType: 'application/octet-stream', buffer: Buffer.alloc(1100 * 1024, 1) });
+    ok(await p.locator('text=passa do limite').waitFor({ timeout: 3000 }).then(() => true, () => false), 'arquivo acima do limite do modo local é recusado');
+    await p.click('button[aria-label="Excluir leads dezembro.csv"]'); await p.click('role=dialog >> button:has-text("Excluir")');
+    await p.waitForSelector('text=Nenhum arquivo');
+    ok(await p.evaluate(() => JSON.parse(localStorage.getItem('ccc:v1:files') || '[]').length) === 0, 'excluir apaga o arquivo');
+  }
 
   // Feedback em números: lançar mês → conversão e ticket calculados → editar/excluir → página da pessoa → feedback com painel congelado
   {

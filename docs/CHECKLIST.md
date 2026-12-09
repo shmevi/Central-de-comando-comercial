@@ -38,6 +38,8 @@ Legenda: **[A]** coberto por teste automático (`npm test` ou `npm run test:e2e`
 - [A] Storage/RLS (PostgreSQL): bucket privado com limite e tipos; ninguém lê/grava/apaga a pasta de outro usuário
 - [M] Fonte Capture It aparece nos títulos (páginas e cartões); o restante do texto (menus, tabelas, formulários e botões) usa Inter; símbolos que ela não tem (—, º, setas) aparecem na fonte reserva
 - [M] Ligações: digitar o número do dia de cada vendedor e salvar; o mesmo dia atualiza sem duplicar; apagar o número remove o registro; definir a meta do mês; soma, média por dia útil, "faltam X (≈ Y por dia útil)" e status batida/no ritmo/abaixo; "Ver dias" mostra o mês e tocar num dia abre para editar
+- [M] Disparos: montar a rotina seg–sex por BU (API/Evolution); no dia, registrar os leads de cada item; disparo avulso; definir orçamento e custo por lead da API por BU × mês; gasto = leads API × custo, Evolution não soma; saldo, % usado, alerta a partir de 80% e estourado; CSV do mês
+- [M] Arquivos: enviar (botão ou arrastar), escolher a BU, buscar, baixar com o nome original, editar nome/BU/observação, excluir; arquivo grande demais é recusado (1 MB local, 50 MB Supabase)
 - [M] Busca (lupa/Ctrl+K): acha pessoa, reunião, evento, projeto, treinamento e anotação; Enter abre o item; respeita a instituição do topo; feedbacks não aparecem
 - [M] Rotina: círculo conclui o bloco; "⋯" muda status/edita/exclui; "Dia de folga" apaga o dia e Hoje não recria; mudar o intervalo na Jornada move o bloco do modelo
 - [M] Agenda no celular: semana em lista; tocar no evento edita; Excluir dentro do evento

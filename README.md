@@ -72,6 +72,9 @@ Nenhum projeto Supabase foi criado ou conectado por este repositório. Siga na o
      `call_goals` (meta do mês), com RLS. Só adiciona; pode ser reaplicada.
    - `0008_rotina_dias_sem_blocos.sql` — coluna `settings.routine_off_dates` (dias marcados como "Dia de folga" na Rotina:
      a rotina-base não é recriada sozinha). Só adiciona; pode ser reaplicada.
+   - `0010_disparos_e_arquivos.sql` — Disparos (`dispatch_plans` rotina seg–sex, `dispatches` disparos registrados,
+     `dispatch_budgets` orçamento e custo por lead da API por BU × mês) e Arquivos (`files` + bucket privado **arquivos**
+     do Storage, 50 MB por arquivo, pasta por usuário), com RLS. Só adiciona; pode ser reaplicada.
 3. **Fechar o cadastro público** — **Authentication → Sign In / Providers** → desligue **Allow new users to sign up**.
    Deixe **Email** ligado e **Confirm email** ligado.
 4. **Criar o seu usuário** — **Authentication → Users → Add user → Create new user**: e-mail, senha forte e marque
@@ -139,7 +142,7 @@ src/
   integrations/   Notion: contrato do adaptador, adaptador de demonstração, sincronização
   lib/            datas/fuso, jornada, conflitos, OKR, PIN, convite WhatsApp
   pages/          uma tela por módulo
-supabase/         migrations 0001–0009 (esquema, Notion, relatórios/logo, vínculo Notion, atribuição, números da equipe, dias sem rotina, ligações + RLS e Storage), Edge Function notion-sync e testes de RLS
+supabase/         migrations 0001–0010 (esquema, Notion, relatórios/logo, vínculo Notion, atribuição, números da equipe, dias sem rotina, ligações, disparos e arquivos + RLS e Storage), Edge Function notion-sync e testes de RLS
 e2e/              testes no navegador e servidor que imita a hospedagem
 scripts/          gerador de vercel.json / netlify.toml
 docs/             arquitetura, checklist de testes, status funcional

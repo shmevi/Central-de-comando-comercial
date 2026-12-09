@@ -12,6 +12,8 @@ import Login, { ConfigError, SetPassword } from '@/pages/Login';
 
 const Rotina = lazyPage(PAGE_LOADERS['/rotina']);
 const Agenda = lazyPage(PAGE_LOADERS['/agenda']);
+const Disparos = lazyPage(PAGE_LOADERS['/disparos']);
+const Arquivos = lazyPage(PAGE_LOADERS['/arquivos']);
 const Equipes = lazyPage(PAGE_LOADERS['/equipes']);
 const EquipePessoa = lazyPage(PAGE_LOADERS['/equipes/:personId']);
 const Treinamentos = lazyPage(PAGE_LOADERS['/treinamentos']);
@@ -37,6 +39,8 @@ function Gate() {
             <Route index element={<Hoje />} />
             <Route path="rotina" element={<Rotina />} />
             <Route path="agenda" element={<Agenda />} />
+            <Route path="disparos" element={<Disparos />} />
+            <Route path="arquivos" element={<Arquivos />} />
             <Route path="equipes" element={<Equipes />} />
             <Route path="equipes/:personId" element={<EquipePessoa />} />
             <Route path="treinamentos" element={<Treinamentos />} />

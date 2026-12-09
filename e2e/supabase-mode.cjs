@@ -51,20 +51,21 @@ async function handle(route) {
   if (url.pathname === '/auth/v1/recover') return json(200, {});
   if (url.pathname === '/auth/v1/logout') return route.fulfill({ status: 204 });
   if (url.pathname === '/auth/v1/user') return json(200, session('coord@cppem.com.br').user);
-  // Storage simulado (bucket privado "branding"): cada usuário só lê/grava na própria pasta <user_id>/...
-  const st = /^\/storage\/v1\/object\/branding\/?(.*)$/.exec(url.pathname);
+  // Storage simulado (buckets privados "branding" e "arquivos"): cada usuário só lê/grava na própria pasta <user_id>/...
+  const st = /^\/storage\/v1\/object\/(branding|arquivos)\/?(.*)$/.exec(url.pathname);
   if (st) {
     const uidS = userFromAuth(req.headers()['authorization'] || '');
     if (!uidS) return json(400, { statusCode: '403', error: 'Unauthorized', message: 'JWT required' });
-    const path = decodeURIComponent(st[1]);
+    const bucket = st[1]; const key = (x) => (bucket === 'branding' ? x : `${bucket}:${x}`);
+    const path = decodeURIComponent(st[2]);
     if (method === 'DELETE') {
       const { prefixes = [] } = JSON.parse(req.postData() || '{}');
-      const removed = prefixes.filter((x) => x.startsWith(uidS + '/') && storage.delete(x));
+      const removed = prefixes.filter((x) => x.startsWith(uidS + '/') && storage.delete(key(x)));
       return json(200, removed.map((name) => ({ name })));
     }
     if (!path.startsWith(uidS + '/')) return json(400, { statusCode: '403', error: 'Unauthorized', message: 'new row violates row-level security policy' });
-    if (method === 'POST' || method === 'PUT') { storage.set(path, req.postDataBuffer()); return json(200, { Key: `branding/${path}` }); }
-    if (method === 'GET') { const buf = storage.get(path); return buf ? route.fulfill({ status: 200, contentType: 'image/png', body: buf }) : json(400, { statusCode: '404', error: 'not_found', message: 'Object not found' }); }
+    if (method === 'POST' || method === 'PUT') { storage.set(key(path), req.postDataBuffer()); return json(200, { Key: `${bucket}/${path}` }); }
+    if (method === 'GET') { const buf = storage.get(key(path)); return buf ? route.fulfill({ status: 200, contentType: bucket === 'branding' ? 'image/png' : 'application/octet-stream', body: buf }) : json(400, { statusCode: '404', error: 'not_found', message: 'Object not found' }); }
   }
   // Edge Function notion-sync simulada (modo "read"): só para quem tem vínculo; páginas fictícias de e2e.
   if (url.pathname === '/functions/v1/notion-sync') {
@@ -112,7 +113,7 @@ async function handle(route) {
 
 (async () => {
   const b = await chromium.launch();
-  const ctx = await b.newContext({ viewport: { width: 1280, height: 860 } });
+  const ctx = await b.newContext({ viewport: { width: 1280, height: 860 }, acceptDownloads: true });
   await ctx.route(`${SB}/**`, handle);
   const p = await ctx.newPage();
   const errors = []; p.on('pageerror', (e) => errors.push(e.message));
@@ -160,6 +161,24 @@ async function handle(route) {
   await p.waitForSelector('li:has-text("Conquista no Supabase")');
   ok((db.report_entries || []).some((e) => e.text === 'Conquista no Supabase' && e.user_id === uidA && e.kind === 'conquista'), 'conquista salva em report_entries no Supabase');
 
+  // Disparos e Arquivos no Supabase: registros com o user_id do banco; arquivo no bucket "arquivos" na pasta do usuário
+  await p.goto(BASE + '/disparos?aba=orcamento'); await p.waitForSelector('text=Salvar orçamento');
+  await p.fill('input[aria-label="Orçamento do mês de CPPEM"]', '500'); await p.fill('input[aria-label="Custo por lead API de CPPEM"]', '0,2');
+  await p.locator('form:has(input[aria-label="Orçamento do mês de CPPEM"]) >> button:has-text("Salvar orçamento")').click(); await p.waitForSelector('text=Orçamento de CPPEM salvo.');
+  await p.click('role=radio[name="Dia"]'); await p.click('button:has-text("Disparo avulso")');
+  await p.locator('role=dialog >> select').first().selectOption({ label: 'CPPEM' });
+  await p.fill('role=dialog >> label:has-text("Leads disparados") >> xpath=following-sibling::input', '100');
+  await p.click('role=dialog >> button:has-text("Salvar")'); await p.waitForSelector('text=Disparo registrado.');
+  const sd = (db.dispatches || [])[0] || {};
+  ok((db.dispatch_budgets || []).length === 1 && sd.user_id === uidA && sd.leads === 100 && sd.unit_cost === 0.2 && sd.channel === 'api', 'Supabase: orçamento e disparo gravados com user_id do banco e custo por lead do orçamento');
+  await p.goto(BASE + '/arquivos'); await p.waitForSelector('text=Nenhum arquivo');
+  await p.setInputFiles('input[aria-label="Escolher arquivos para enviar"]', { name: 'lista.csv', mimeType: 'text/csv', buffer: Buffer.from('a;b\n1;2\n') });
+  await p.waitForSelector('text=Arquivo enviado.');
+  const sf = (db.files || [])[0] || {};
+  ok(sf.user_id === uidA && sf.name === 'lista.csv' && sf.path.startsWith(uidA + '/') && storage.has('arquivos:' + sf.path), `Supabase: arquivo no bucket "arquivos" na pasta do usuário (${sf.path})`);
+  const [sdl] = await Promise.all([p.waitForEvent('download'), p.click('button[aria-label="Baixar lista.csv"]')]);
+  ok(sdl.suggestedFilename() === 'lista.csv', 'Supabase: baixar arquivo do Storage');
+
   // Feedback em números no Supabase: lançamento gravado com o user_id do banco, sem conversão/ticket; feedback com snapshot
   await p.goto(BASE + '/equipes'); await p.getByRole('button', { name: 'Pessoa', exact: true }).first().click();
   await p.fill('role=dialog >> label:has-text("Nome") >> xpath=following-sibling::input', 'Pessoa Supabase');
@@ -193,6 +212,8 @@ async function handle(route) {
   await p.fill('input[type=email]', 'outra@cppem.com.br'); await p.fill('input[type=password]', 'Senha456'); await p.click('button:has-text("Entrar")');
   await p.waitForSelector('#quick-note', { timeout: 10000 });
   ok(await p.locator('text=1 anotação hoje').count() === 0, 'segundo usuário não vê anotações do primeiro');
+  await p.goto(BASE + '/arquivos'); await p.waitForTimeout(600);
+  ok(await p.locator('text=lista.csv').count() === 0, 'segundo usuário não vê arquivos do primeiro');
   ok(await p.locator('aside img[alt="Logo da Central"]').count() === 0, 'segundo usuário não herda a logo do primeiro');
   await p.goto(BASE + '/relatorios'); await p.waitForSelector('text=Rotina concluída');
   ok(await p.locator('text=Conquista no Supabase').count() === 0, 'segundo usuário não vê conquistas do primeiro');

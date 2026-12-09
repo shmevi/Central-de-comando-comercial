@@ -12,6 +12,8 @@ export const ROUTE_DATA: Record<string, readonly Collection[]> = {
   '/': HOME_DATA,
   '/rotina': ['routine_blocks', 'routine_templates'],
   '/agenda': ['agenda_events', 'meetings'],
+  '/disparos': ['dispatch_plans', 'dispatches', 'dispatch_budgets'],
+  '/arquivos': ['files'],
   '/equipes': ['people', 'feedbacks', 'person_metrics', 'person_calls', 'call_goals'],
   '/treinamentos': ['trainings', 'people'],
   '/reunioes': ['meetings'],
