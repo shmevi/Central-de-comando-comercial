@@ -6,19 +6,16 @@
  */
 import type { Collection } from '@/domain/types';
 
-export const HOME_DATA: readonly Collection[] = ['settings', 'institutions', 'tasks', 'routine_blocks', 'routine_templates', 'agenda_events', 'notes', 'meetings'];
+export const HOME_DATA: readonly Collection[] = ['settings', 'institutions', 'routine_blocks', 'routine_templates', 'agenda_events', 'notes', 'meetings'];
 
 export const ROUTE_DATA: Record<string, readonly Collection[]> = {
   '/': HOME_DATA,
   '/rotina': ['routine_blocks', 'routine_templates'],
   '/agenda': ['agenda_events', 'meetings'],
-  '/tarefas': ['tasks', 'notion_sync_state', 'objectives'],
   '/equipes': ['people', 'feedbacks', 'person_metrics', 'person_calls', 'call_goals'],
   '/treinamentos': ['trainings', 'people'],
   '/reunioes': ['meetings'],
-  '/okrs': ['objectives', 'notion_sync_state'],
   '/projetos': ['projects'],
-  '/relatorios': ['tasks', 'routine_blocks', 'report_entries', 'objectives', 'notes'],
-  '/integracoes': ['sync_logs', 'review_queue', 'notion_sync_state', 'tasks', 'objectives'],
+  '/relatorios': ['routine_blocks', 'report_entries', 'notes'],
   '/configuracoes': ['routine_templates', 'tasks'],
 };

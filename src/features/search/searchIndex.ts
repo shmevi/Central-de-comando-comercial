@@ -2,8 +2,8 @@
  * Busca global — lógica PURA (sem React): normaliza (sem acento, minúsculas), exige TODAS as palavras e ordena
  * (título que começa com a busca > título que contém > só nos outros campos). No máximo 5 por grupo.
  */
-export type SearchGroup = 'Tarefas' | 'Pessoas' | 'Reuniões' | 'Agenda' | 'OKRs' | 'Projetos' | 'Treinamentos' | 'Anotações';
-export const GROUP_ORDER: SearchGroup[] = ['Tarefas', 'Pessoas', 'Reuniões', 'Agenda', 'OKRs', 'Projetos', 'Treinamentos', 'Anotações'];
+export type SearchGroup = 'Pessoas' | 'Reuniões' | 'Agenda' | 'Projetos' | 'Treinamentos' | 'Anotações';
+export const GROUP_ORDER: SearchGroup[] = ['Pessoas', 'Reuniões', 'Agenda', 'Projetos', 'Treinamentos', 'Anotações'];
 
 export interface SearchDoc { group: SearchGroup; id: string; title: string; subtitle?: string; extra?: string; to?: string }
 export interface SearchHit extends SearchDoc { score: number }

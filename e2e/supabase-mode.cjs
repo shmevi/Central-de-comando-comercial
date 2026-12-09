@@ -132,18 +132,16 @@ async function handle(route) {
   await p.click('text=Voltar para “Entrar”');
 
   await p.fill('input[type=password]', 'Senha123'); await p.click('button:has-text("Entrar")');
-  await p.waitForSelector('text=Missão do dia', { timeout: 10000 });
+  await p.waitForSelector('#quick-note', { timeout: 10000 });
   ok(true, 'login com senha certa abre a central');
   ok(await p.locator('text=Persistência: Supabase').count() + await p.locator('text=Supabase').count() > 0, 'app indica que está usando o Supabase');
-  ok((db.institutions || []).length === 3 && (db.settings || []).length === 1 && (db.tasks || []).length === 3, 'primeiro acesso cria instituições, configurações e as 3 tarefas no banco');
-  ok((db.tasks || []).every((t) => t.user_id === USERS['coord@cppem.com.br'].id), 'registros gravados com o user_id do usuário logado (definido pelo banco)');
+  ok((db.institutions || []).length === 3 && (db.settings || []).length === 1 && (db.tasks || []).length === 0, 'primeiro acesso cria instituições e configurações (sem tarefas)');
+  ok((db.institutions || []).every((t) => t.user_id === USERS['coord@cppem.com.br'].id), 'registros gravados com o user_id do usuário logado (definido pelo banco)');
 
   // criar e recarregar: dados vêm do banco
-  await p.goto(BASE + '/tarefas'); await p.click('button:has-text("Nova tarefa")');
-  await p.fill('role=dialog >> label:has-text("Título") >> xpath=following-sibling::input', 'Tarefa no Supabase');
-  await p.click('role=dialog >> button:has-text("Salvar")'); await p.waitForSelector('text=Tarefa no Supabase');
-  await p.reload(); await p.waitForSelector('text=Tarefa no Supabase', { timeout: 10000 });
-  ok((db.tasks || []).some((t) => t.title === 'Tarefa no Supabase'), 'tarefa criada fica no banco e reaparece após recarregar');
+  await p.fill('#quick-note', 'Nota no Supabase'); await p.click('button[aria-label="Salvar anotação"]'); await p.waitForSelector('text=1 anotação hoje');
+  await p.reload(); await p.waitForSelector('text=1 anotação hoje', { timeout: 10000 });
+  ok((db.notes || []).some((t) => t.text === 'Nota no Supabase' && t.user_id === USERS['coord@cppem.com.br'].id), 'anotação criada fica no banco e reaparece após recarregar');
 
   // Logo personalizada no Storage: pasta do usuário, caminho salvo em settings.logo_path, persiste após recarregar
   await p.goto(BASE + '/configuracoes'); await p.waitForSelector('text=Identidade visual');
@@ -157,7 +155,7 @@ async function handle(route) {
   ok(await p.locator('aside img[alt="Logo da Central"]').waitFor({ timeout: 8000 }).then(() => true, () => false), 'logo baixada do Storage após recarregar (persistência entre sessões)');
 
   // Conquista do relatório gravada no banco (report_entries) com o user_id do usuário
-  await p.goto(BASE + '/relatorios'); await p.waitForSelector('text=Tarefas concluídas');
+  await p.goto(BASE + '/relatorios'); await p.waitForSelector('text=Rotina concluída');
   await p.fill('#entrada-conquista', 'Conquista no Supabase'); await p.click('button[aria-label="Registrar conquista"]');
   await p.waitForSelector('li:has-text("Conquista no Supabase")');
   ok((db.report_entries || []).some((e) => e.text === 'Conquista no Supabase' && e.user_id === uidA && e.kind === 'conquista'), 'conquista salva em report_entries no Supabase');
@@ -185,54 +183,7 @@ async function handle(route) {
   await p.click('role=dialog >> button:has-text("Salvar")'); await p.waitForTimeout(500);
   const fb = (db.feedbacks || []).find((f) => f.positives === 'Feedback com números');
   ok(!!fb && fb.metrics_snapshot?.months?.length === 1 && fb.metrics_snapshot.months[0].leads === 50 && !('conversion' in fb.metrics_snapshot.months[0]), 'Supabase: feedback salvo com os números congelados (só valores digitados)');
-  await p.goto(BASE + '/'); await p.waitForSelector('text=Missão do dia');
-
-  // Notion REAL (modo Supabase): configurar, ativar e sincronizar pela Edge Function — sem banner de demonstração
-  await p.goto(BASE + '/integracoes'); await p.waitForSelector('text=Notion real, lido pelo servidor');
-  ok(await p.locator('text=Modo demonstração.').count() === 0, 'Integrações no modo Supabase não usa o adaptador de demonstração');
-  await p.click('role=radio[name="Campos"]');
-  const fill = (label, v) => p.fill(`label:has-text("${label}") >> xpath=following-sibling::input`, v);
-  await fill('ID do usuário responsável no Notion', NP.person); await fill('Data source de Tarefas', NP.tasks);
-  await fill('Data source de KRs', NP.krs); await fill('Data source de Objetivos', NP.objs);
-  ok(await p.locator('button:has-text("Usar IDs de demonstração")').count() === 0, 'sem botão de IDs de demonstração no Notion real');
-  await p.click('button:has-text("Salvar configuração")'); await p.waitForSelector('text=Configuração salva.');
-  await p.click('role=radio[name="Conexão"]');
-  await p.click('label:has-text("Ativar leitura (tarefas e OKRs)") >> input');
-  await p.click('role=dialog >> button:has-text("Ativar leitura")');
-  await p.waitForSelector('text=Leitura ativa');
-  await p.click('button:has-text("Sincronizar (somente leitura)")');
-  ok(await p.locator('text=Leitura concluída: 2 tarefa(s) e 1 KR(s)').waitFor({ timeout: 10000 }).then(() => true, () => false), 'sincronização real importa 2 tarefas e 1 KR');
-  ok(fnCalls.length === 1 && fnCalls[0].uid === uidA && JSON.stringify(fnCalls[0].body) === '{"mode":"read"}', 'Edge Function chamada com a sessão do usuário e só no modo leitura');
-  const nt = (db.tasks || []).filter((t) => (t.external_ref || '').startsWith('notion:'));
-  ok(nt.length === 2 && nt.every((t) => t.user_id === uidA && t.institution_id === null && !t.is_demo), 'tarefas do Notion gravadas no banco do usuário, sem instituição e NÃO como demonstração');
-  const no = (db.objectives || []).find((o) => o.external_ref === 'notion:e2e00000000000000000000000000301');
-  ok(!!no && no.key_results.length === 1 && no.key_results[0].title === 'KR real do Notion (e2e)' && !no.is_demo, 'OKR do Notion: Objetivo com o KR agrupado');
-  ok(!(db.tasks || []).some((t) => t.external_ref === 'notion:e2e00000000000000000000000000103'), 'página de outra pessoa não vira tarefa');
-  ok((db.notion_sync_state || []).length >= 4 && (db.notion_sync_state || []).every((x) => !x.is_demo), 'estado de sincronização salvo (não demonstração)');
-  await p.goto(BASE + '/tarefas?origem=notion'); await p.waitForSelector('text=Tarefa real do Notion (e2e)');
-  ok(await p.locator('text=Outra tarefa real (e2e)').count() === 1, 'tarefas do Notion aparecem no filtro "Notion" das Tarefas');
-  ok((db.tasks || []).find((t) => t.external_ref === 'notion:e2e00000000000000000000000000101')?.description === 'Guru - itallo\nMensalidade - colegio', 'conteúdo da página do Notion gravado como descrição da tarefa');
-  await p.goto(BASE + '/integracoes'); await p.waitForSelector('text=Leitura ativa');
-  await p.click('button:has-text("Sincronizar (somente leitura)")');
-  ok(await p.locator('text=Leitura concluída: 0 tarefa(s) e 0 KR(s)').waitFor({ timeout: 10000 }).then(() => true, () => false), 'segunda sincronização não duplica nada');
-  ok((db.tasks || []).filter((t) => (t.external_ref || '').startsWith('notion:')).length === 2, 'continua com 2 tarefas do Notion no banco');
-  // Envio Central → Notion: muda o status do KR no Kanban por Objetivo, confirma e envia pelo servidor
-  await p.goto(BASE + '/okrs'); await p.waitForSelector('section[aria-label="Objetivo real do Notion (e2e)"]');
-  await p.getByRole('combobox', { name: 'Status de KR real do Notion (e2e)' }).selectOption('Concluído (Atingiu)');
-  await p.click('button:has-text("Revisar e enviar ao Notion")');
-  ok(await p.locator('role=dialog >> button:has-text("Enviar 1 ao Notion")').isDisabled(), 'Supabase: envio bloqueado sem a escrita autorizada');
-  await p.keyboard.press('Escape');
-  await p.goto(BASE + '/integracoes'); await p.click('text=Autorizar escrita no Notion'); await p.click('role=dialog >> button:has-text("Autorizo")');
-  await p.waitForTimeout(300);
-  await p.goto(BASE + '/okrs'); await p.click('button:has-text("Revisar e enviar ao Notion")');
-  await p.click('role=dialog >> button:has-text("Enviar 1 ao Notion")');
-  ok(await p.locator('text=Notion: 1 enviada(s)').waitFor({ timeout: 8000 }).then(() => true, () => false), 'Supabase: envio confirmado');
-  const push = fnCalls.find((c) => c.body.mode === 'push');
-  ok(!!push && push.uid === uidA && push.body.changes.length === 1 && JSON.stringify(push.body.changes[0]) === JSON.stringify({ entity: 'krs', page_id: 'e2e00000000000000000000000000201', fields: { status: 'Concluído (Atingiu)' }, base: { status: 'A caminho' } }),
-    'servidor recebe só o campo alterado, com a base (anti-sobrescrita)');
-  ok((db.notion_sync_state || []).find((x) => x.notion_page_id === 'e2e00000000000000000000000000201')?.synced_snapshot?.status === 'Concluído (Atingiu)', 'estado de sincronização atualizado com o que ficou no Notion');
-  ok((db.sync_logs || []).some((l) => l.direction === 'escrita' && l.status === 'sucesso' && l.user_id === uidA), 'log de escrita no banco do usuário');
-  await p.goto(BASE + '/'); await p.waitForSelector('text=Missão do dia');
+  await p.goto(BASE + '/'); await p.waitForSelector('#quick-note');
 
   // sessão persiste entre recargas; sair volta para o login
   await p.click('button:has-text("Sair")'); await p.waitForSelector('text=Entre para continuar');
@@ -240,14 +191,11 @@ async function handle(route) {
 
   // outro usuário não vê os dados do primeiro
   await p.fill('input[type=email]', 'outra@cppem.com.br'); await p.fill('input[type=password]', 'Senha456'); await p.click('button:has-text("Entrar")');
-  await p.waitForSelector('text=Missão do dia', { timeout: 10000 });
-  await p.goto(BASE + '/tarefas'); await p.waitForTimeout(800);
-  ok(await p.locator('text=Tarefa no Supabase').count() === 0, 'segundo usuário não vê tarefas do primeiro');
+  await p.waitForSelector('#quick-note', { timeout: 10000 });
+  ok(await p.locator('text=1 anotação hoje').count() === 0, 'segundo usuário não vê anotações do primeiro');
   ok(await p.locator('aside img[alt="Logo da Central"]').count() === 0, 'segundo usuário não herda a logo do primeiro');
-  await p.goto(BASE + '/relatorios'); await p.waitForSelector('text=Tarefas concluídas');
+  await p.goto(BASE + '/relatorios'); await p.waitForSelector('text=Rotina concluída');
   ok(await p.locator('text=Conquista no Supabase').count() === 0, 'segundo usuário não vê conquistas do primeiro');
-  await p.goto(BASE + '/tarefas?origem=notion'); await p.waitForTimeout(500);
-  ok(await p.locator('text=Tarefa real do Notion (e2e)').count() === 0, 'segundo usuário não vê as tarefas do Notion do primeiro');
 
   // link de recuperação de senha do e-mail → tela "Defina sua senha" → app
   await p.click('button:has-text("Sair")'); await p.waitForSelector('text=Entre para continuar');
@@ -260,7 +208,7 @@ async function handle(route) {
   await p.fill('label:has-text("Nova senha") >> xpath=following-sibling::input', 'NovaSenha2026');
   await p.fill('label:has-text("Repita a nova senha") >> xpath=following-sibling::input', 'NovaSenha2026');
   await p.click('button:has-text("Salvar senha e entrar")');
-  await p.waitForSelector('text=Missão do dia', { timeout: 10000 });
+  await p.waitForSelector('#quick-note', { timeout: 10000 });
   ok(calls.includes('PUT /auth/v1/user'), 'nova senha enviada ao Supabase (updateUser) e app liberado');
 
   ok(errors.length === 0, `sem erros no console nem violações de CSP (${errors.slice(0, 3).join(' | ')})`);

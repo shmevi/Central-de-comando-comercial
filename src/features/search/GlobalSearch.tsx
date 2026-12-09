@@ -8,11 +8,10 @@ import { Button } from '@/components/ui/button';
 import { Loading } from '@/components/ui/misc';
 import { fmtDate, todayISO } from '@/lib/time';
 import { cn } from '@/lib/utils';
-import { dueText, isOpen } from '@/features/tasks/taskLogic';
 import { search, type SearchDoc } from './searchIndex';
 
 /**
- * Busca em tudo: tarefas, pessoas, reuniões, agenda, OKRs, projetos, treinamentos e anotações.
+ * Busca em tudo: pessoas, reuniões, agenda, projetos, treinamentos e anotações.
  * Respeita a instituição escolhida no topo. Feedbacks ficam de fora (podem ser restritos por PIN).
  * Atalho: Ctrl+K (ou ⌘K). Setas ↑/↓ escolhem, Enter abre.
  */
@@ -26,7 +25,7 @@ export function GlobalSearch() {
   return (
     <>
       <Button variant="ghost" size="icon" aria-label="Buscar em tudo (Ctrl+K)" title="Buscar em tudo (Ctrl+K)" onClick={() => setOpen(true)}><Search size={18} /></Button>
-      <Dialog open={open} onOpenChange={setOpen} title="Buscar em tudo" description="Tarefas, pessoas, reuniões, agenda, OKRs, projetos, treinamentos e anotações.">
+      <Dialog open={open} onOpenChange={setOpen} title="Buscar em tudo" description="Pessoas, reuniões, agenda, projetos, treinamentos e anotações.">
         {open && <SearchPanel onClose={() => setOpen(false)} />}
       </Dialog>
     </>
@@ -35,34 +34,26 @@ export function GlobalSearch() {
 
 function SearchPanel({ onClose }: { onClose: () => void }) {
   const navigate = useNavigate();
-  const { scope, matches, matchesItem } = useScope();
-  const tasks = useCollection('tasks');
+  const { scope, matches } = useScope();
   const people = useCollection('people');
   const meetings = useCollection('meetings');
   const events = useCollection('agenda_events');
-  const objectives = useCollection('objectives');
   const projects = useCollection('projects');
   const trainings = useCollection('trainings');
   const notes = useCollection('notes');
   const [q, setQ] = React.useState('');
   const [active, setActive] = React.useState(0);
-  const loading = [tasks, people, meetings, events, objectives].some((c) => c.loading);
+  const loading = [people, meetings, events].some((c) => c.loading);
   const today = todayISO();
 
   const docs = React.useMemo<SearchDoc[]>(() => [
-    ...tasks.items.filter((t) => matchesItem(t)).map((t) => ({ group: 'Tarefas' as const, id: t.id, title: t.title,
-      subtitle: !isOpen(t) ? 'Concluída' : t.due_date ? dueText(t.due_date, today).text : 'Sem prazo', extra: t.description, to: `/tarefas?tarefa=${t.id}` })),
     ...people.items.filter((p) => matches(p.institution_ids)).map((p) => ({ group: 'Pessoas' as const, id: p.id, title: p.name, subtitle: p.role, extra: `${p.email} ${p.notes}`, to: `/equipes/${p.id}` })),
     ...meetings.items.filter((m) => matches(m.institution_id)).map((m) => ({ group: 'Reuniões' as const, id: m.id, title: m.title, subtitle: fmtDate(m.date), extra: `${m.agenda} ${m.decisions}`, to: `/reunioes?reuniao=${m.id}` })),
     ...events.items.filter((e) => matches(e.institution_id)).map((e) => ({ group: 'Agenda' as const, id: e.id, title: e.title, subtitle: `${fmtDate(e.date)} · ${e.start}`, extra: `${e.location} ${e.notes}`, to: `/agenda?data=${e.date}` })),
-    ...objectives.items.filter((o) => matchesItem(o)).flatMap((o) => [
-      { group: 'OKRs' as const, id: o.id, title: o.title, subtitle: `Objetivo · ${o.key_results.length} ${o.key_results.length === 1 ? 'KR' : 'KRs'}`, extra: o.owner, to: `/okrs?objetivo=${o.id}` },
-      ...o.key_results.map((k) => ({ group: 'OKRs' as const, id: `${o.id}:${k.id}`, title: k.title, subtitle: `KR · ${o.title}`, extra: `${k.description ?? ''} ${k.reason ?? ''}`, to: `/okrs?objetivo=${o.id}` })),
-    ]),
     ...projects.items.filter((p) => matches(p.institution_id)).map((p) => ({ group: 'Projetos' as const, id: p.id, title: p.name, to: '/projetos' })),
     ...trainings.items.filter((t) => matches(t.institution_id)).map((t) => ({ group: 'Treinamentos' as const, id: t.id, title: t.title, subtitle: t.date ? fmtDate(t.date) : undefined, to: '/treinamentos' })),
     ...notes.items.map((n) => ({ group: 'Anotações' as const, id: n.id, title: n.text.length > 90 ? `${n.text.slice(0, 90)}…` : n.text, subtitle: `Anotação de ${fmtDate(n.date)}`, extra: n.text, to: n.date === today ? '/' : undefined })),
-  ], [tasks.items, people.items, meetings.items, events.items, objectives.items, projects.items, trainings.items, notes.items, matches, matchesItem, today]); // eslint-disable-line react-hooks/exhaustive-deps
+  ], [people.items, meetings.items, events.items, projects.items, trainings.items, notes.items, matches, today]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const groups = React.useMemo(() => search(docs, q), [docs, q]);
   const flat = groups.flatMap((g) => g.hits);

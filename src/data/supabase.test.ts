@@ -127,7 +127,7 @@ describe('primeiro acesso (seed) idempotente', () => {
     resetSeedGuard(); await ensureSeed();
     resetSeedGuard(); await ensureSeed();
     expect((await repo('institutions').list()).map((i) => i.code).sort()).toEqual(['COLEGIO_CPPEM', 'CPPEM', 'UNICIVE']);
-    expect(await repo('tasks').list()).toHaveLength(3);
+    expect(await repo('tasks').list()).toHaveLength(0); // tarefas saíram da interface: o primeiro acesso não cria mais tarefas iniciais
     expect(await repo('settings').list()).toHaveLength(1);
     expect(await repo('routine_templates').list()).toHaveLength(1);
   });

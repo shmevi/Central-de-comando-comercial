@@ -1,4 +1,4 @@
-import type { RoutineTemplateBlock, Settings, Task } from './types';
+import type { RoutineTemplateBlock, Settings } from './types';
 import { uid } from '@/lib/utils';
 
 export const BASE_ROUTINE: Omit<RoutineTemplateBlock, 'id'>[] = [
@@ -40,12 +40,4 @@ export const INSTITUTIONS = [
   { code: 'CPPEM', name: 'CPPEM', color: '#D4AF5A', active: true },
   { code: 'UNICIVE', name: 'UNICIVE', color: '#E9852B', active: true },
   { code: 'COLEGIO_CPPEM', name: 'Colégio CPPEM', color: '#78AAF0', active: true },
-];
-
-type TaskSeed = Pick<Task, 'title' | 'description' | 'due_date' | 'category' | 'priority'>;
-/** Dados iniciais (editáveis, não recorrentes). Sem nomes de candidatos nem horários inventados. */
-export const INITIAL_TASKS: TaskSeed[] = [
-  { title: 'Selecionar candidatos de vendas e agendar entrevistas', description: 'Triagem dos currículos recebidos e agendamento das entrevistas. Horários a definir com os candidatos.', due_date: '2026-11-04', category: 'Recrutamento', priority: 'alta' },
-  { title: 'Confirmar entrevistas e preparar avaliação', description: 'Confirmar presença dos candidatos selecionados e preparar o roteiro de avaliação.', due_date: '2026-11-05', category: 'Recrutamento', priority: 'alta' },
-  { title: 'Realizar entrevistas e registrar decisões', description: 'Conduzir as entrevistas e registrar a decisão de cada candidato no pipeline.', due_date: '2026-11-06', category: 'Recrutamento', priority: 'alta' },
 ];

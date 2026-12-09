@@ -82,8 +82,9 @@ Lucide · Recharts · jsPDF (PDF) · Supabase JS · fontes Inter e Barlow Conden
 Todas as tabelas têm `id`, `user_id`, `created_at`, `updated_at`, `is_demo`, `external_ref`.
 Tipos completos em `src/domain/types.ts`; DDL em `supabase/migrations/` (0001 base, 0002 Notion, 0003 relatórios/logo, 0004 logo 5 MB, 0005 vínculo Notion, 0006 atribuição, 0007 números da equipe, 0008 dias sem rotina — `settings.routine_off_dates`, 0009 ligações — `person_calls` e `call_goals`).
 
-> **Recrutamento** e **Sistemas e Melhorias** foram retirados da interface (menu, rotas e telas). As tabelas
-> `candidates`, `interviews`, `systems` e `improvements` **continuam no banco com os dados intactos** e entram no backup.
+> **Recrutamento**, **Sistemas e Melhorias**, **Tarefas**, **OKRs** e **Integrações (Notion)** foram retirados da interface
+> (menu, rotas e telas). As tabelas `candidates`, `interviews`, `systems`, `improvements`, `tasks`, `objectives`,
+> `notion_sync_state`, `review_queue` e `sync_logs` **continuam no banco com os dados intactos** e entram no backup.
 
 | Tabela (0007) | Campos-chave | Regras |
 |---|---|---|

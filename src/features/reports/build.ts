@@ -1,23 +1,12 @@
-import type { EntityMap, KeyResult, Objective, ReportEntry, ReportEntryKind, Task } from '@/domain/types';
-import { isFromNotion, isPersonalNotion } from '@/integrations/notion/mapping';
-import { krProgress, objectiveProgress } from '@/lib/okr';
-import { addDays, fmtDate, fmtDuration, recifeParts, startOfWeek, toMin, weekDates } from '@/lib/time';
-import { PRIORITY } from '@/domain/labels';
+import type { EntityMap, ReportEntry, ReportEntryKind } from '@/domain/types';
+import { addDays, fmtDate, fmtDuration, startOfWeek, toMin, weekDates } from '@/lib/time';
 
 /** Linha para exportação (CSV/PDF), agrupada por seção. `value: null` = campo não preenchido (≠ zero). */
 export type Row = { section: string; item: string; detail?: string; value?: number | string | null };
 
-type Data = {
-  tasks: EntityMap['tasks'][]; routine_blocks: EntityMap['routine_blocks'][]; notes: EntityMap['notes'][];
-  report_entries: ReportEntry[]; objectives?: Objective[];
-};
+type Data = { routine_blocks: EntityMap['routine_blocks'][]; notes: EntityMap['notes'][]; report_entries: ReportEntry[] };
 type Match = (id: string | null) => boolean;
 
-const dateOfIso = (iso: string | null) => (iso ? recifeParts(new Date(iso)).date : null);
-const isOpenTask = (t: Task) => t.status !== 'concluida' && t.status !== 'cancelada';
-const byPriority = (a: Task, b: Task) => PRIORITY[a.priority].rank - PRIORITY[b.priority].rank || (a.due_date ?? '9999').localeCompare(b.due_date ?? '9999');
-/** Tarefas visíveis no escopo: pessoais do Notion entram em qualquer escopo (mesma regra do filtro global). */
-const scopedTasks = (tasks: Task[], match: Match) => tasks.filter((t) => isPersonalNotion(t) || match(t.institution_id));
 const entriesOf = (entries: ReportEntry[], kind: ReportEntryKind, inDates: (d: string) => boolean, match: Match) =>
   entries.filter((e) => e.kind === kind && inDates(e.date) && (!e.institution_id || match(e.institution_id)))
     .sort((a, b) => a.created_at.localeCompare(b.created_at));
@@ -25,23 +14,18 @@ const entriesOf = (entries: ReportEntry[], kind: ReportEntryKind, inDates: (d: s
 export interface DailyReport {
   date: string;
   summary: {
-    concluidas: number; central: number; notion: number; abertas: number; atrasadas: number;
     /** null = rotina não gerada no dia (não preenchido, diferente de zero) */
     rotinaConcluidaMin: number | null; rotinaPlanejadaMin: number | null; blocosSemStatus: number | null;
+    conquistas: number;
   };
-  doneCentral: Task[]; doneNotion: Task[];
   conquistas: ReportEntry[];
-  destaquesAuto: Task[]; destaquesManuais: ReportEntry[];
-  pendenciasAuto: Task[]; pendenciasManuais: ReportEntry[];
+  destaques: ReportEntry[];
+  pendencias: ReportEntry[];
   anotacao: ReportEntry | null;
   notasRapidas: EntityMap['notes'][];
 }
 
 export function buildDaily(date: string, data: Data, today: string, nowTime: string, match: Match): DailyReport {
-  const tasks = scopedTasks(data.tasks, match);
-  const done = tasks.filter((t) => t.status === 'concluida' && dateOfIso(t.completed_at) === date).sort(byPriority);
-  const open = tasks.filter(isOpenTask);
-  const tomorrow = addDays(date, 1);
   // Rotina é pessoal: não filtrada por instituição.
   const blocks = data.routine_blocks.filter((b) => b.date === date && !b.is_break);
   const generated = data.routine_blocks.some((b) => b.date === date);
@@ -49,84 +33,59 @@ export function buildDaily(date: string, data: Data, today: string, nowTime: str
   const mins = (bs: typeof blocks) => bs.reduce((s, b) => s + toMin(b.end) - toMin(b.start), 0);
   const inDay = (d: string) => d === date;
   const anot = entriesOf(data.report_entries, 'anotacao', inDay, match);
+  const conquistas = entriesOf(data.report_entries, 'conquista', inDay, match);
   return {
     date,
     summary: {
-      concluidas: done.length, central: done.filter((t) => !isFromNotion(t)).length, notion: done.filter(isFromNotion).length,
-      abertas: open.length, atrasadas: open.filter((t) => t.due_date && t.due_date < (date < today ? date : today)).length,
       rotinaConcluidaMin: generated ? mins(blocks.filter((b) => b.status === 'concluido')) : null,
       rotinaPlanejadaMin: generated ? mins(blocks) : null,
       blocosSemStatus: generated ? elapsed.filter((b) => b.status === 'planejado' || b.status === 'em_andamento').length : null,
+      conquistas: conquistas.length,
     },
-    doneCentral: done.filter((t) => !isFromNotion(t)),
-    doneNotion: done.filter(isFromNotion),
-    conquistas: entriesOf(data.report_entries, 'conquista', inDay, match),
-    // Destaque automático: concluída que estava na missão do dia ou com prioridade alta/urgente.
-    destaquesAuto: done.filter((t) => (t.is_mission && t.mission_date === date) || t.priority === 'urgente' || t.priority === 'alta'),
-    destaquesManuais: entriesOf(data.report_entries, 'destaque', inDay, match),
-    // Pendências para amanhã: abertas vencidas ou que vencem até amanhã, mais missão do dia não concluída.
-    pendenciasAuto: open.filter((t) => (t.due_date && t.due_date <= tomorrow) || (t.is_mission && t.mission_date === date)).sort(byPriority),
-    pendenciasManuais: entriesOf(data.report_entries, 'pendencia', inDay, match),
+    conquistas,
+    destaques: entriesOf(data.report_entries, 'destaque', inDay, match),
+    pendencias: entriesOf(data.report_entries, 'pendencia', inDay, match),
     anotacao: anot.length ? anot[anot.length - 1] : null,
     notasRapidas: data.notes.filter((n) => n.date === date),
   };
 }
 
-export interface OkrLine { objective: Objective; progress: number | null; krs: { kr: KeyResult; progress: number | null }[] }
 export interface WeeklyReport {
   start: string; end: string; nextMonday: string;
-  summary: { concluidas: number; central: number; notion: number; conquistas: number; pendencias: number };
-  principais: Task[]; conquistas: ReportEntry[]; okrs: OkrLine[];
-  pendencias: Task[]; proximaSemana: Task[]; prioridades: ReportEntry[];
+  summary: { conquistas: number; rotinaConcluidaMin: number | null; prioridades: number };
+  conquistas: ReportEntry[]; prioridades: ReportEntry[];
 }
 
-export function buildWeekly(date: string, data: Data, today: string, match: Match, matchItem?: (o: Objective) => boolean): WeeklyReport {
-  const days = weekDates(date, 7); // seg–dom: conclusões no fim de semana também contam
+export function buildWeekly(date: string, data: Data, match: Match): WeeklyReport {
+  const days = weekDates(date, 7); // seg–dom
   const start = days[0], end = days[6];
   const nextMonday = addDays(startOfWeek(date), 7);
-  const nextEnd = addDays(nextMonday, 6);
   const inWeek = (d: string | null) => !!d && d >= start && d <= end;
-  const tasks = scopedTasks(data.tasks, match);
-  const done = tasks.filter((t) => t.status === 'concluida' && inWeek(dateOfIso(t.completed_at))).sort(byPriority);
-  const open = tasks.filter(isOpenTask);
-  const limit = end < today ? end : today;
-  const pend = open.filter((t) => t.due_date && t.due_date <= end && (t.due_date < limit || inWeek(t.due_date))).sort(byPriority);
-  const objectives = (data.objectives ?? []).filter((o) => (matchItem ? matchItem(o) : isPersonalNotion(o) || match(o.institution_id)));
+  const blocks = data.routine_blocks.filter((b) => inWeek(b.date) && !b.is_break);
+  const conquistas = entriesOf(data.report_entries, 'conquista', (d) => inWeek(d), match);
+  const prioridades = entriesOf(data.report_entries, 'prioridade', (d) => d === nextMonday, match);
   return {
     start, end, nextMonday,
     summary: {
-      concluidas: done.length, central: done.filter((t) => !isFromNotion(t)).length, notion: done.filter(isFromNotion).length,
-      conquistas: entriesOf(data.report_entries, 'conquista', (d) => inWeek(d), match).length, pendencias: pend.length,
+      conquistas: conquistas.length,
+      rotinaConcluidaMin: blocks.length ? blocks.filter((b) => b.status === 'concluido').reduce((s, b) => s + toMin(b.end) - toMin(b.start), 0) : null,
+      prioridades: prioridades.length,
     },
-    principais: done.slice(0, 10),
-    conquistas: entriesOf(data.report_entries, 'conquista', (d) => inWeek(d), match),
-    okrs: objectives.map((o) => ({ objective: o, progress: objectiveProgress(o.key_results), krs: o.key_results.map((kr) => ({ kr, progress: krProgress(kr) })) }))
-      .sort((a, b) => (b.progress ?? -1) - (a.progress ?? -1)),
-    pendencias: pend,
-    proximaSemana: open.filter((t) => t.due_date && t.due_date >= nextMonday && t.due_date <= nextEnd).sort(byPriority),
-    prioridades: entriesOf(data.report_entries, 'prioridade', (d) => d === nextMonday, match),
+    conquistas, prioridades,
   };
 }
 
-const origem = (t: Task) => (isFromNotion(t) ? 'Notion' : 'Central');
-const taskDetail = (t: Task) => [origem(t), t.due_date ? `prazo ${fmtDate(t.due_date)}` : null, PRIORITY[t.priority].label].filter(Boolean).join(' · ');
 const durOrNull = (m: number | null) => (m == null ? null : fmtDuration(m));
 
 export function dailyRows(r: DailyReport): Row[] {
   const rows: Row[] = [];
   const s = r.summary;
-  rows.push({ section: 'Resumo do dia', item: 'Tarefas concluídas', value: s.concluidas, detail: `Central ${s.central} · Notion ${s.notion}` });
-  rows.push({ section: 'Resumo do dia', item: 'Tarefas abertas', value: s.abertas });
-  rows.push({ section: 'Resumo do dia', item: 'Atrasadas', value: s.atrasadas });
   rows.push({ section: 'Resumo do dia', item: 'Rotina concluída', value: durOrNull(s.rotinaConcluidaMin), detail: s.rotinaPlanejadaMin == null ? 'Rotina não gerada' : `de ${fmtDuration(s.rotinaPlanejadaMin)} planejadas` });
   rows.push({ section: 'Resumo do dia', item: 'Blocos encerrados sem status', value: s.blocosSemStatus });
-  r.doneCentral.forEach((t) => rows.push({ section: 'Concluídas — Central', item: t.title, detail: taskDetail(t) }));
-  r.doneNotion.forEach((t) => rows.push({ section: 'Concluídas — Notion', item: t.title, detail: taskDetail(t) }));
+  rows.push({ section: 'Resumo do dia', item: 'Conquistas registradas', value: s.conquistas });
   r.conquistas.forEach((e) => rows.push({ section: 'Conquistas do dia', item: e.text }));
-  r.destaquesAuto.forEach((t) => rows.push({ section: 'Destaques', item: t.title, detail: `Automático · ${taskDetail(t)}` }));
-  r.destaquesManuais.forEach((e) => rows.push({ section: 'Destaques', item: e.text, detail: 'Registrado manualmente' }));
-  r.pendenciasAuto.forEach((t) => rows.push({ section: 'Pendências para amanhã', item: t.title, detail: taskDetail(t) }));
-  r.pendenciasManuais.forEach((e) => rows.push({ section: 'Pendências para amanhã', item: e.text, detail: 'Registrado manualmente' }));
+  r.destaques.forEach((e) => rows.push({ section: 'Destaques', item: e.text }));
+  r.pendencias.forEach((e) => rows.push({ section: 'Pendências para amanhã', item: e.text }));
   rows.push({ section: 'Anotação final', item: 'Anotação', value: r.anotacao?.text ?? null });
   return rows;
 }
@@ -134,18 +93,10 @@ export function dailyRows(r: DailyReport): Row[] {
 export function weeklyRows(r: WeeklyReport): Row[] {
   const rows: Row[] = [];
   const s = r.summary;
-  rows.push({ section: 'Resumo da semana', item: 'Tarefas concluídas', value: s.concluidas, detail: `Central ${s.central} · Notion ${s.notion}` });
+  rows.push({ section: 'Resumo da semana', item: 'Rotina concluída', value: durOrNull(s.rotinaConcluidaMin) });
   rows.push({ section: 'Resumo da semana', item: 'Conquistas registradas', value: s.conquistas });
-  rows.push({ section: 'Resumo da semana', item: 'Pendências', value: s.pendencias });
-  r.principais.forEach((t) => rows.push({ section: 'Principais tarefas concluídas', item: t.title, detail: taskDetail(t) }));
   r.conquistas.forEach((e) => rows.push({ section: 'Conquistas', item: e.text, detail: fmtDate(e.date) }));
-  r.okrs.forEach((o) => {
-    rows.push({ section: 'Evolução de OKRs', item: o.objective.title, value: o.progress == null ? null : `${o.progress}%`, detail: o.objective.cycle });
-    o.krs.forEach(({ kr, progress }) => rows.push({ section: 'Evolução de OKRs', item: `↳ ${kr.title}`, value: progress == null ? (kr.notion_progress != null ? `${kr.notion_progress}% (Notion)` : null) : `${progress}%` }));
-  });
-  r.pendencias.forEach((t) => rows.push({ section: 'Pendências', item: t.title, detail: taskDetail(t) }));
-  r.prioridades.forEach((e) => rows.push({ section: 'Prioridades da próxima semana', item: e.text, detail: 'Definida manualmente' }));
-  r.proximaSemana.forEach((t) => rows.push({ section: 'Prioridades da próxima semana', item: t.title, detail: `Vence na próxima semana · ${taskDetail(t)}` }));
+  r.prioridades.forEach((e) => rows.push({ section: 'Prioridades da próxima semana', item: e.text }));
   return rows;
 }
 
@@ -200,5 +151,5 @@ export async function toPDF(rows: Row[], title: string, subtitle: string, fileNa
   doc.save(fileName);
 }
 
-export const DAILY_SECTIONS = ['Resumo do dia', 'Concluídas — Central', 'Concluídas — Notion', 'Conquistas do dia', 'Destaques', 'Pendências para amanhã', 'Anotação final'];
-export const WEEKLY_SECTIONS = ['Resumo da semana', 'Principais tarefas concluídas', 'Conquistas', 'Evolução de OKRs', 'Pendências', 'Prioridades da próxima semana'];
+export const DAILY_SECTIONS = ['Resumo do dia', 'Conquistas do dia', 'Destaques', 'Pendências para amanhã', 'Anotação final'];
+export const WEEKLY_SECTIONS = ['Resumo da semana', 'Conquistas', 'Prioridades da próxima semana'];

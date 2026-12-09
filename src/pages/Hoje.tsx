@@ -1,29 +1,24 @@
 import * as React from 'react';
 import { Link } from 'react-router-dom';
-import { ChevronDown, Plus, Star } from 'lucide-react';
+import { ChevronDown, Plus } from 'lucide-react';
 import { useCollection } from '@/data/store';
 import { useNow, useSettings } from '@/app/hooks';
 import { useScope } from '@/app/scope';
-import { Card, CardHeader, ErrorState, Loading, Progress } from '@/components/ui/misc';
+import { Card, CardHeader, Progress } from '@/components/ui/misc';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/toast';
 import { effectiveMinutes, workdayStatus, workedMinutes, type WorkdayStatus } from '@/lib/workday';
-import { fmtDuration, fmtLongDate, recifeParts, toMin, weekdayOf } from '@/lib/time';
+import { fmtDuration, fmtLongDate, toMin, weekdayOf } from '@/lib/time';
 import { cn } from '@/lib/utils';
-import { TaskRow } from '@/features/tasks/TaskRow';
-import { TaskDialog } from '@/features/tasks/TaskDialog';
-import { isOpen, isOverdue, MAX_MISSION, missionFor } from '@/features/tasks/taskLogic';
-import { toggleMission } from '@/features/tasks/actions';
 import { useDayBlocks } from '@/features/routine/useDayBlocks';
-import type { RoutineBlock, Task } from '@/domain/types';
+import type { RoutineBlock } from '@/domain/types';
 
 /**
  * Tela Hoje — responde "o que eu faço agora?":
- * topo com o bloco atual e a jornada; números só quando não são zero; Missão do dia como bloco principal;
- * "Próximos" junta rotina e agenda (só o que ainda vem); anotação rápida discreta no fim.
+ * topo com o bloco atual e a jornada; "Próximos" junta rotina e agenda (só o que ainda vem);
+ * anotação rápida ao lado.
  */
 
-const SUGGESTIONS = 3;
 const NEXT_ITEMS = 3;
 
 function greeting(time: string) {
@@ -38,11 +33,6 @@ function nowLine(status: WorkdayStatus, current: RoutineBlock | undefined, start
   if (status === 'encerrado') return 'Expediente encerrado.';
   if (current) return <>Agora: <strong className="font-semibold text-fg">{current.title}</strong> · até {current.end}</>;
   return status === 'intervalo' ? 'Intervalo.' : 'Em expediente.';
-}
-
-function Pill({ to, tone, children }: { to: string; tone: 'danger' | 'orange' | 'neutral' | 'success'; children: React.ReactNode }) {
-  const cls = { danger: 'border-danger/40 bg-danger/10 text-danger', orange: 'border-orange/40 bg-orange/10 text-orange', success: 'border-success/40 bg-success/10 text-success', neutral: 'border-border text-muted' }[tone];
-  return <Link to={to} className={cn('inline-flex items-center rounded-full border px-2.5 py-1 text-xs font-medium transition hover:brightness-125', cls)}>{children}</Link>;
 }
 
 type NextItem = { id: string; start: string; end: string; title: string; kind: 'rotina' | 'compromisso' | 'reuniao'; muted?: boolean };
@@ -116,32 +106,14 @@ function QuickNote({ date }: { date: string }) {
 export default function Hoje() {
   const now = useNow();
   const { settings, workday } = useSettings();
-  const { matchesItem } = useScope();
-  const tasks = useCollection('tasks');
   const { day, off } = useDayBlocks(now.date, true);
-  const toast = useToast();
-  const [editing, setEditing] = React.useState<Task | null>(null);
-  const [creating, setCreating] = React.useState(false);
 
   const status = workdayStatus(now.date, now.time, workday);
   const total = Math.max(1, effectiveMinutes(workday));
   const worked = workedMinutes(now.date, now.time, workday);
   const pct = Math.round((worked / total) * 100);
-  const scoped = tasks.items.filter((t) => matchesItem(t));
-  const mission = missionFor(scoped, now.date);
-  const open = scoped.filter(isOpen);
-  const overdue = open.filter((t) => isOverdue(t, now.date));
-  const dueToday = open.filter((t) => t.due_date === now.date);
-  const doneToday = scoped.filter((t) => t.status === 'concluida' && t.completed_at && recifeParts(new Date(t.completed_at)).date === now.date);
   const current = day.find((b) => toMin(b.start) <= toMin(now.time) && toMin(now.time) < toMin(b.end));
   const focus = settings.weekly_focus[String(weekdayOf(now.date))];
-  const suggestions = open.filter((t) => !(t.is_mission && t.mission_date === now.date))
-    .sort((a, b) => (a.due_date ?? '9999').localeCompare(b.due_date ?? '9999')).slice(0, SUGGESTIONS);
-
-  async function onMission(t: Task) {
-    const er = await toggleMission(t, tasks.items, now.date);
-    if (er) toast(er, 'erro');
-  }
 
   return (
     <div className="space-y-5">
@@ -159,45 +131,13 @@ export default function Hoje() {
               <span className="shrink-0 text-xs tabular-nums text-muted">{fmtDuration(worked)} de {fmtDuration(total)}</span>
             </div>
           )}
-
-          {!tasks.loading && !tasks.error && (
-            <div className="mt-4 flex flex-wrap gap-2" aria-label="Resumo das tarefas">
-              {overdue.length > 0 && <Pill to="/tarefas?f=atrasadas" tone="danger">{overdue.length} {overdue.length === 1 ? 'atrasada' : 'atrasadas'}</Pill>}
-              {dueToday.length > 0 && <Pill to="/tarefas?f=hoje" tone="orange">{dueToday.length} {dueToday.length === 1 ? 'vence hoje' : 'vencem hoje'}</Pill>}
-              {open.length > 0 && <Pill to="/tarefas" tone="neutral">{open.length} {open.length === 1 ? 'aberta' : 'abertas'}</Pill>}
-              {doneToday.length > 0 && <Pill to="/tarefas" tone="success">{doneToday.length} {doneToday.length === 1 ? 'concluída hoje' : 'concluídas hoje'}</Pill>}
-              {open.length === 0 && doneToday.length === 0 && <span className="text-xs text-muted">Nenhuma tarefa pendente.</span>}
-            </div>
-          )}
         </div>
       </section>
 
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1.35fr_1fr] [&>*]:min-w-0">
-        <Card>
-          <CardHeader title="Missão do dia" subtitle={`${mission.length} de ${MAX_MISSION}`} icon={<Star size={16} />}
-            action={<Button size="sm" variant="ghost" onClick={() => setCreating(true)}><Plus size={14} />Tarefa</Button>} />
-          <div className="p-5 pt-4">
-            {tasks.error ? <ErrorState message={tasks.error} onRetry={tasks.reload} /> : tasks.loading ? <Loading /> : (
-              <>
-                {mission.length > 0 && <ul className="space-y-2">{mission.map((t) => <TaskRow key={t.id} task={t} onOpen={setEditing} onMission={onMission} minimal />)}</ul>}
-                {mission.length < MAX_MISSION && suggestions.length > 0 && (
-                  <div className={cn(mission.length > 0 && 'mt-5')}>
-                    <p className="mb-2 text-xs text-muted">{mission.length === 0 ? 'Toque na estrela para escolher até 3 tarefas. Sugestões:' : 'Sugestões'}</p>
-                    <ul className="space-y-2">{suggestions.map((t) => <TaskRow key={t.id} task={t} onOpen={setEditing} onMission={onMission} minimal />)}</ul>
-                  </div>
-                )}
-                {mission.length === 0 && suggestions.length === 0 && <p className="text-sm text-muted">Nenhuma tarefa aberta. Use “Tarefa” para criar uma.</p>}
-              </>
-            )}
-          </div>
-        </Card>
-
-        <div className="space-y-5">
-          <NextUp date={now.date} time={now.time} blocks={day} currentId={current?.id} />
-          <QuickNote date={now.date} />
-        </div>
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2 [&>*]:min-w-0">
+        <NextUp date={now.date} time={now.time} blocks={day} currentId={current?.id} />
+        <QuickNote date={now.date} />
       </div>
-      <TaskDialog open={creating || !!editing} task={editing} onOpenChange={(o) => { if (!o) { setEditing(null); setCreating(false); } }} />
     </div>
   );
 }

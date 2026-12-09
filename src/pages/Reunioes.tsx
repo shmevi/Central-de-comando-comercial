@@ -14,7 +14,7 @@ import { SearchInput } from '@/components/ui/search';
 import type { Meeting } from '@/domain/types';
 import { fmtDate, todayISO, toMin } from '@/lib/time';
 import { findConflicts } from '@/lib/conflicts';
-import { nowIso, uid } from '@/lib/utils';
+import { uid } from '@/lib/utils';
 
 export const MEETING_TEMPLATES: Record<string, { title: string; agenda: string; duration: number }> = {
   livre: { title: '', agenda: '', duration: 60 },
@@ -107,9 +107,11 @@ export default function Reunioes() {
   const list = meetings.items.filter((m) => matches(m.institution_id)).filter((m) => !q || `${m.title} ${m.agenda} ${m.decisions}`.toLowerCase().includes(q.toLowerCase())).sort((a, b) => (b.date + b.start).localeCompare(a.date + a.start));
   const pending = list.flatMap((m) => m.actions.filter((a) => !a.done).map((a) => ({ ...a, meeting: m })));
 
-  async function toTask(m: Meeting, a: Meeting['actions'][number]) {
-    await actions.create('tasks', { title: a.text, description: `Encaminhamento da reunião “${m.title}” (${fmtDate(m.date)}). Responsável: ${a.owner}.`, institution_id: m.institution_id, priority: 'media', status: 'a_fazer', due_date: a.deadline, category: 'Reuniões', checklist: [], recurrence: 'nenhuma', is_mission: false, mission_date: null, completed_at: null, history: [{ at: nowIso(), action: 'Criada a partir de reunião' }] });
-    toast('Tarefa criada a partir do encaminhamento.');
+  async function markDone(m: Meeting, id: string) {
+    try {
+      await actions.update('meetings', m.id, { actions: m.actions.map((x) => (x.id === id ? { ...x, done: true } : x)) });
+      toast('Encaminhamento concluído.');
+    } catch (er) { toast((er as Error).message, 'erro'); }
   }
 
   return (
@@ -138,7 +140,7 @@ export default function Reunioes() {
                 <li key={a.id} className="rounded-lg bg-surface-2/60 p-2">
                   <div>{a.text}</div>
                   <div className="text-xs text-muted">{a.owner}{a.deadline && ` · ${fmtDate(a.deadline)}`} · {a.meeting.title}</div>
-                  <Button variant="ghost" size="sm" className="mt-1" onClick={() => toTask(a.meeting, a)}>Criar tarefa</Button>
+                  <Button variant="ghost" size="sm" className="mt-1" onClick={() => markDone(a.meeting, a.id)}>Marcar como feito</Button>
                 </li>))}
               </ul>
             )}

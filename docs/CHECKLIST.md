@@ -15,10 +15,8 @@ Legenda: **[A]** coberto por teste automático (`npm test` ou `npm run test:e2e`
 
 ## Hoje
 - [A] Jornada = 8h48 (528 min); semana = 44h; status antes/em expediente/intervalo/encerrado/sem expediente
-- [A] Missão do dia aceita no máximo 3 tarefas e avisa ao exceder
 - [M] Rotina do dia gerada automaticamente em dia útil; bloco atual destacado com "Agora"
 - [M] Anotação rápida: criar com Enter, excluir
-- [M] Indicadores de abertas/atrasadas/vencem hoje/concluídas hoje batem com Tarefas
 
 ## Minha Rotina
 - [A] Intervalo não pode ser excluído; bloco que invade o intervalo exige exceção explícita + motivo
@@ -32,36 +30,19 @@ Legenda: **[A]** coberto por teste automático (`npm test` ou `npm run test:e2e`
 - [M] Evento sobreposto a entrevista/reunião mostra conflito no formulário e na grade
 - [M] Aviso ao marcar evento no intervalo ou no fim de semana
 
-## Tarefas
-- [A] Tarefas iniciais 04/11, 05/11 e 06/11/2026 presentes uma única vez, sem recorrência
-- [A] Validação de título; criar; concluir; busca; visão Kanban
-- [A] Recorrência diária pula fim de semana; semanal +7; mensal respeita último dia do mês
-- [A] Mover para "Concluída" pelo Kanban ou pelo formulário grava a data de conclusão (conta no relatório)
-- [A] Reabrir e concluir de novo não duplica a recorrência; concluir com atraso não gera ocorrência já vencida
-- [M] Checklist (adicionar, marcar, remover); histórico registra criação, edição e mudanças de status
-- [M] Filtros por status, prioridade, categoria e atalhos (hoje, atrasadas, missão)
-- [M] Arrastar entre colunas do Kanban ou usar o seletor "Mover"
-- [M] Excluir pede confirmação
-
 ## Navegação e identidade
-- [A] Recrutamento e Sistemas e Melhorias fora do menu e das rotas (dados preservados no banco)
+- [A] Recrutamento, Sistemas e Melhorias, Tarefas, OKRs e Integrações fora do menu e das rotas (dados preservados no banco)
 - [A] Grupos da barra lateral abrem/fecham (aria-expanded), lembram o estado e o grupo da página atual fica aberto
 - [A] Logo: escolher PNG, prévia, persistir após recarregar, recusar SVG disfarçado, remover e voltar ao monograma
 - [A] Modo Supabase: logo no Storage na pasta do usuário; outro usuário não herda; conquistas em report_entries
 - [A] Storage/RLS (PostgreSQL): bucket privado com limite e tipos; ninguém lê/grava/apaga a pasta de outro usuário
 - [M] Fonte Capture It aparece nos títulos (páginas e cartões); o restante do texto (menus, tabelas, formulários e botões) usa Inter; símbolos que ela não tem (—, º, setas) aparecem na fonte reserva
 - [M] Ligações: digitar o número do dia de cada vendedor e salvar; o mesmo dia atualiza sem duplicar; apagar o número remove o registro; definir a meta do mês; soma, média por dia útil, "faltam X (≈ Y por dia útil)" e status batida/no ritmo/abaixo; "Ver dias" mostra o mês e tocar num dia abre para editar
-- [M] Notion: com a leitura ativa, a Central lê sozinha ao abrir/voltar e a cada 10 min; "Ler do Notion automaticamente" desligado não lê; nada é enviado ao Notion sem confirmação
-- [M] Busca (lupa/Ctrl+K): acha tarefa, pessoa, reunião, evento, OKR/KR; Enter abre o item; respeita a instituição do topo; feedbacks não aparecem
+- [M] Busca (lupa/Ctrl+K): acha pessoa, reunião, evento, projeto, treinamento e anotação; Enter abre o item; respeita a instituição do topo; feedbacks não aparecem
 - [M] Rotina: círculo conclui o bloco; "⋯" muda status/edita/exclui; "Dia de folga" apaga o dia e Hoje não recria; mudar o intervalo na Jornada move o bloco do modelo
 - [M] Agenda no celular: semana em lista; tocar no evento edita; Excluir dentro do evento
 - [M] Configurações em abas (Geral, Jornada, Organização, Dados); Equipes com uma linha por pessoa e Excluir dentro da pessoa
-- [M] Tarefas: abas por prazo com contagem; grupos Atrasadas/Hoje/Amanhã/7 dias/Depois/Sem prazo; concluídas recolhidas; "Filtros" abre origem/status/prioridade/categoria/missão e cada filtro ligado vira etiqueta com "x"; Enter no campo rápido cria a tarefa (na aba Hoje, com prazo de hoje); concluir mostra "Desfazer" (desfaz também a próxima ocorrência de recorrentes); lixeira só dentro da tarefa; Kanban no celular por abas; menu "⋯" move o cartão
-- [M] Hoje: topo com "Agora" e jornada, números só quando não são zero, Missão do dia com até 3 sugestões (uma linha de prazo cada), "Próximos" (rotina + agenda, só o que vem) e anotação rápida com as anotações recolhidas
-
-## Tarefas — origem
-- [A] Todas / Rotina-Central / Notion (external_ref "notion:") com contadores; combina com busca, filtros, lista e Kanban
-- [A] Filtrar não cria nem apaga tarefas
+- [M] Hoje: topo com "Agora" e jornada, "Próximos" (rotina + agenda, só o que vem) e anotação rápida com as anotações recolhidas
 
 ## Equipes e Feedbacks
 - [M] Pessoa exige ao menos uma instituição; feedback exige instituição vinculada à pessoa
@@ -69,12 +50,10 @@ Legenda: **[A]** coberto por teste automático (`npm test` ou `npm run test:e2e`
 - [M] Revisões com % de evolução; prazo vencido em destaque
 
 ## Reuniões / Treinamentos
-- [M] Modelo preenche título, pauta e duração; encaminhamento exige responsável; "Criar tarefa" gera tarefa com a instituição da reunião
+- [M] Modelo preenche título, pauta e duração; encaminhamento exige responsável; "Marcar como feito" conclui o encaminhamento pendente
 - [M] Treinamento: participantes filtrados pela instituição, presença e nota (0–10), progresso por trilha
 
-## OKRs / Projetos
-- [A] KR sem meta, ou meta igual ao valor inicial, não mostra progresso
-- [M] OKR exige instituição e ciclo no formato 2026-T4
+## Projetos
 - [M] Projeto "em andamento" exige confirmação explícita; etapa com dependência pendente fica bloqueada
 
 ## Relatórios
@@ -82,16 +61,10 @@ Legenda: **[A]** coberto por teste automático (`npm test` ou `npm run test:e2e`
 - [A] Exportação CSV e PDF geram arquivo
 - [M] Diário e semanal respeitam o filtro de instituição; gráfico com tabela equivalente
 
-## Integrações
-- [A] Leitura (demonstração) envia item sem instituição para a fila de revisão
-- [A] Reunião sem data vai para a revisão (nunca recebe a data de hoje); prazos em formato inválido são descartados
-- [M] Ativar leitura exige confirmação; escrita desativada por padrão e exige confirmação
-- [M] Revisar: atribuir instituição e importar, ou descartar; segunda sincronização não duplica; log registra tudo
-
 ## Configurações
 - [A] Jornada fora de ordem (ex.: intervalo depois do fim) é recusada
 - [A] PIN guardado só como hash; links de sistemas só http(s) (bloqueia `javascript:` vindo de backup)
-- [M] Alterar jornada recalcula carga efetiva; instituição com tarefas não pode ser excluída (só desativada)
+- [M] Alterar jornada recalcula carga efetiva; instituição com tarefas (dados preservados) não pode ser excluída (só desativada)
 - [M] Carregar/remover demonstração; exportar/importar backup JSON; apagar dados locais pede confirmação
 
 ## Supabase

@@ -12,15 +12,12 @@ import Login, { ConfigError, SetPassword } from '@/pages/Login';
 
 const Rotina = lazyPage(PAGE_LOADERS['/rotina']);
 const Agenda = lazyPage(PAGE_LOADERS['/agenda']);
-const Tarefas = lazyPage(PAGE_LOADERS['/tarefas']);
 const Equipes = lazyPage(PAGE_LOADERS['/equipes']);
 const EquipePessoa = lazyPage(PAGE_LOADERS['/equipes/:personId']);
 const Treinamentos = lazyPage(PAGE_LOADERS['/treinamentos']);
 const Reunioes = lazyPage(PAGE_LOADERS['/reunioes']);
-const Okrs = lazyPage(PAGE_LOADERS['/okrs']);
 const Projetos = lazyPage(PAGE_LOADERS['/projetos']);
 const Relatorios = lazyPage(PAGE_LOADERS['/relatorios']);
-const Integracoes = lazyPage(PAGE_LOADERS['/integracoes']);
 const Configuracoes = lazyPage(PAGE_LOADERS['/configuracoes']);
 
 function NotFound() { return <ErrorState message="Página não encontrada." />; }
@@ -40,15 +37,12 @@ function Gate() {
             <Route index element={<Hoje />} />
             <Route path="rotina" element={<Rotina />} />
             <Route path="agenda" element={<Agenda />} />
-            <Route path="tarefas" element={<Tarefas />} />
             <Route path="equipes" element={<Equipes />} />
             <Route path="equipes/:personId" element={<EquipePessoa />} />
             <Route path="treinamentos" element={<Treinamentos />} />
             <Route path="reunioes" element={<Reunioes />} />
-            <Route path="okrs" element={<Okrs />} />
             <Route path="projetos" element={<Projetos />} />
             <Route path="relatorios" element={<Relatorios />} />
-            <Route path="integracoes" element={<Integracoes />} />
             <Route path="configuracoes" element={<Configuracoes />} />
             <Route path="*" element={<NotFound />} />
           </Route>

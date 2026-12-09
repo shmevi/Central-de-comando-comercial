@@ -1,10 +1,10 @@
 import * as React from 'react';
-import { AlertTriangle, CalendarClock, CheckCircle2, FileDown, FileSpreadsheet, ListTodo, NotebookPen, Plus, Sparkles, Star, Target, Timer, Trash2, Trophy } from 'lucide-react';
+import { AlertTriangle, CalendarClock, FileDown, FileSpreadsheet, NotebookPen, Plus, Sparkles, Star, Timer, Trash2, Trophy } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { useCollection } from '@/data/store';
 import { useNow, useInstitutions } from '@/app/hooks';
 import { useScope } from '@/app/scope';
-import { PageHeader, Segmented, Loading, Card, CardHeader, Stat, NotionBadge, Progress } from '@/components/ui/misc';
+import { PageHeader, Segmented, Loading, Card, CardHeader, Stat } from '@/components/ui/misc';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/toast';
 import { DateNav } from '@/components/ui/date-nav';
@@ -12,25 +12,8 @@ import { addDays, fmtDate, fmtDuration, fmtLongDate } from '@/lib/time';
 import {
   buildDaily, buildWeekly, dailyRows, weeklyRows, download, toCSV, toPDF, weeklySeries, DAILY_SECTIONS, WEEKLY_SECTIONS,
 } from '@/features/reports/build';
-import { isFromNotion } from '@/integrations/notion/mapping';
-import type { ReportEntry, ReportEntryKind, Task } from '@/domain/types';
+import type { ReportEntry, ReportEntryKind } from '@/domain/types';
 import { cn } from '@/lib/utils';
-
-/** Lista curta de tarefas (com origem Central/Notion). */
-function TaskList({ tasks, empty }: { tasks: Task[]; empty: string }) {
-  if (!tasks.length) return <p className="text-sm text-muted">{empty}</p>;
-  return (
-    <ul className="space-y-1.5 text-sm">
-      {tasks.map((t) => (
-        <li key={t.id} className="panel flex flex-wrap items-center gap-2 px-3 py-2">
-          <span className="min-w-0 flex-1 break-words">{t.title}</span>
-          {isFromNotion(t) ? <NotionBadge /> : <span className="chip border-border/80 text-muted">Central</span>}
-          {t.due_date && <span className="chip border-border/80 text-muted"><CalendarClock size={11} aria-hidden />{fmtDate(t.due_date)}</span>}
-        </li>
-      ))}
-    </ul>
-  );
-}
 
 /** Entradas manuais (conquistas, destaques, pendências, prioridades), gravadas em report_entries. */
 function EntryList({ entries, kind, date, label, placeholder, readOnlyDates }: {
@@ -128,18 +111,17 @@ function RoutineChart({ date, blocks }: { date: string; blocks: Parameters<typeo
 
 export default function Relatorios() {
   const now = useNow();
-  const { matches, matchesItem, scope } = useScope();
+  const { matches, scope } = useScope();
   const { byId } = useInstitutions();
   const toast = useToast();
   const [kind, setKind] = React.useState<'diario' | 'semanal'>('diario');
   const [date, setDate] = React.useState(now.date);
-  const tasks = useCollection('tasks'); const routine = useCollection('routine_blocks'); const notes = useCollection('notes');
-  const entries = useCollection('report_entries'); const objectives = useCollection('objectives');
-  const loading = [tasks, routine, notes, entries, objectives].some((c) => !c.loaded);
-  const data = { tasks: tasks.items, routine_blocks: routine.items, notes: notes.items, report_entries: entries.error ? [] : entries.items, objectives: objectives.items };
+  const routine = useCollection('routine_blocks'); const notes = useCollection('notes'); const entries = useCollection('report_entries');
+  const loading = [routine, notes, entries].some((c) => !c.loaded);
+  const data = { routine_blocks: routine.items, notes: notes.items, report_entries: entries.error ? [] : entries.items };
   const match = (id: string | null) => matches(id);
   const daily = loading ? null : buildDaily(date, data, now.date, now.time, match);
-  const weekly = loading ? null : buildWeekly(date, data, now.date, match, (o) => matchesItem(o));
+  const weekly = loading ? null : buildWeekly(date, data, match);
   const rows = kind === 'diario' ? (daily ? dailyRows(daily) : []) : (weekly ? weeklyRows(weekly) : []);
   const scopeLabel = scope === 'all' ? 'Todas as instituições' : scope === 'none' ? 'Sem instituição' : byId[scope]?.name ?? '';
   const period = kind === 'diario' ? fmtDate(date) : weekly ? `${fmtDate(weekly.start)} a ${fmtDate(weekly.end)}` : '';
@@ -168,30 +150,21 @@ export default function Relatorios() {
 
       {loading || !daily || !weekly ? <Loading /> : kind === 'diario' ? (
         <div className="space-y-6">
-          <section aria-label="Resumo do dia" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <Stat label="Tarefas concluídas" value={daily.summary.concluidas} icon={<CheckCircle2 size={16} />} tone={daily.summary.concluidas ? 'success' : 'neutral'} hint={`Central ${daily.summary.central} · Notion ${daily.summary.notion}`} />
-            <Stat label="Abertas" value={daily.summary.abertas} icon={<ListTodo size={16} />} />
-            <Stat label="Atrasadas" value={daily.summary.atrasadas} icon={<AlertTriangle size={16} />} tone={daily.summary.atrasadas ? 'danger' : 'neutral'} />
+          <section aria-label="Resumo do dia" className="grid grid-cols-2 gap-3 lg:grid-cols-3">
             <Stat label="Rotina concluída" value={daily.summary.rotinaConcluidaMin == null ? <span className="text-base font-medium italic text-orange">Não preenchido</span> : fmtDuration(daily.summary.rotinaConcluidaMin)}
               icon={<Timer size={16} />} hint={daily.summary.rotinaPlanejadaMin == null ? 'Rotina não gerada' : `de ${fmtDuration(daily.summary.rotinaPlanejadaMin)} planejadas`} />
+            <Stat label="Blocos sem status" value={daily.summary.blocosSemStatus ?? <span className="text-base font-medium italic text-orange">Não preenchido</span>} icon={<AlertTriangle size={16} />} tone={daily.summary.blocosSemStatus ? 'orange' : 'neutral'} hint="Blocos já encerrados" />
+            <Stat label="Conquistas" value={daily.summary.conquistas} icon={<Trophy size={16} />} tone={daily.summary.conquistas ? 'gold' : 'neutral'} />
           </section>
           <div className="grid gap-6 lg:grid-cols-2 [&>*]:min-w-0">
-            <Section title="Concluídas — Central" icon={<CheckCircle2 size={16} />} subtitle="Rotina e tarefas criadas na Central">
-              <TaskList tasks={daily.doneCentral} empty="Nenhuma tarefa da Central concluída neste dia." />
-            </Section>
-            <Section title="Concluídas — Notion" icon={<CheckCircle2 size={16} />} subtitle="Tarefas sincronizadas do Notion">
-              <TaskList tasks={daily.doneNotion} empty="Nenhuma tarefa do Notion concluída neste dia." />
-            </Section>
             <Section title="Conquistas do dia" icon={<Trophy size={16} />} subtitle="Registre resultados que merecem ficar no histórico">
               <EntryList entries={daily.conquistas} kind="conquista" date={date} label="Registrar conquista" placeholder="Ex.: 5 matrículas fechadas na UNICIVE" />
             </Section>
-            <Section title="Destaques" icon={<Star size={16} />} subtitle="Automáticos: missão do dia e prioridade alta/urgente concluídas">
-              <TaskList tasks={daily.destaquesAuto} empty="Nenhum destaque automático." />
-              <div className="mt-3"><EntryList entries={daily.destaquesManuais} kind="destaque" date={date} label="Registrar destaque" placeholder="Outro destaque do dia…" /></div>
+            <Section title="Destaques" icon={<Star size={16} />}>
+              <EntryList entries={daily.destaques} kind="destaque" date={date} label="Registrar destaque" placeholder="Destaque do dia…" />
             </Section>
-            <Section title="Pendências para amanhã" icon={<CalendarClock size={16} />} subtitle="Atrasadas, que vencem até amanhã e missão não concluída">
-              <TaskList tasks={daily.pendenciasAuto} empty="Nada pendente para amanhã." />
-              <div className="mt-3"><EntryList entries={daily.pendenciasManuais} kind="pendencia" date={date} label="Registrar pendência" placeholder="Outra pendência para amanhã…" /></div>
+            <Section title="Pendências para amanhã" icon={<CalendarClock size={16} />}>
+              <EntryList entries={daily.pendencias} kind="pendencia" date={date} label="Registrar pendência" placeholder="Pendência para amanhã…" />
             </Section>
             <Section title="Anotação final" icon={<NotebookPen size={16} />} subtitle={daily.notasRapidas.length ? `${daily.notasRapidas.length} anotação(ões) rápida(s) neste dia` : undefined}>
               <FinalNote date={date} current={daily.anotacao} />
@@ -200,48 +173,17 @@ export default function Relatorios() {
         </div>
       ) : (
         <div className="space-y-6">
-          <section aria-label="Resumo da semana" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <Stat label="Tarefas concluídas" value={weekly.summary.concluidas} icon={<CheckCircle2 size={16} />} tone={weekly.summary.concluidas ? 'success' : 'neutral'} hint={`Central ${weekly.summary.central} · Notion ${weekly.summary.notion}`} />
+          <section aria-label="Resumo da semana" className="grid grid-cols-2 gap-3 lg:grid-cols-3">
+            <Stat label="Rotina concluída" value={weekly.summary.rotinaConcluidaMin == null ? <span className="text-base font-medium italic text-orange">Não preenchido</span> : fmtDuration(weekly.summary.rotinaConcluidaMin)} icon={<Timer size={16} />} />
             <Stat label="Conquistas" value={weekly.summary.conquistas} icon={<Trophy size={16} />} tone={weekly.summary.conquistas ? 'gold' : 'neutral'} />
-            <Stat label="Pendências" value={weekly.summary.pendencias} icon={<AlertTriangle size={16} />} tone={weekly.summary.pendencias ? 'orange' : 'neutral'} />
-            <Stat label="OKRs acompanhados" value={weekly.okrs.length} icon={<Target size={16} />} />
+            <Stat label="Prioridades definidas" value={weekly.summary.prioridades} icon={<Sparkles size={16} />} hint={`Semana de ${fmtDate(weekly.nextMonday)}`} />
           </section>
           <div className="grid gap-6 lg:grid-cols-2 [&>*]:min-w-0">
-            <Section title="Principais tarefas concluídas" icon={<CheckCircle2 size={16} />} subtitle="Até 10, por prioridade">
-              <TaskList tasks={weekly.principais} empty="Nenhuma tarefa concluída nesta semana." />
-            </Section>
             <Section title="Conquistas" icon={<Trophy size={16} />} subtitle={`Novas entradas são registradas em ${fmtDate(weeklyEntryDate)}`}>
               <EntryList entries={weekly.conquistas} kind="conquista" date={weeklyEntryDate} label="Registrar conquista da semana" placeholder="Conquista da semana…" readOnlyDates />
             </Section>
-            <Section title="Evolução de OKRs" icon={<Target size={16} />} subtitle="Progresso atual — só com meta válida">
-              {weekly.okrs.length === 0 ? <p className="text-sm text-muted">Nenhum OKR no filtro atual.</p> : (
-                <ul className="space-y-4">
-                  {weekly.okrs.map(({ objective, progress, krs }) => (
-                    <li key={objective.id}>
-                      <div className="mb-1.5 flex items-center justify-between gap-2 text-sm">
-                        <span className="min-w-0 truncate font-medium">{objective.title}</span>
-                        <span className={cn('shrink-0 text-xs tabular-nums', progress == null ? 'italic text-orange' : 'text-gold')}>{progress == null ? 'Sem meta válida' : `${progress}%`}</span>
-                      </div>
-                      {progress != null && <Progress value={progress} label={`Progresso de ${objective.title}`} />}
-                      {krs.length > 0 && (
-                        <ul className="mt-2 space-y-1 border-l border-border pl-3 text-xs text-muted">
-                          {krs.map(({ kr, progress: p }) => (
-                            <li key={kr.id} className="flex justify-between gap-2"><span className="min-w-0 truncate">{kr.title}</span>
-                              <span className="shrink-0 tabular-nums">{p != null ? `${p}%` : kr.notion_progress != null ? `${kr.notion_progress}% (Notion)` : '—'}</span></li>
-                          ))}
-                        </ul>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </Section>
-            <Section title="Pendências" icon={<AlertTriangle size={16} />} subtitle="Abertas, atrasadas ou com prazo nesta semana">
-              <TaskList tasks={weekly.pendencias} empty="Nenhuma pendência." />
-            </Section>
             <Section title="Prioridades da próxima semana" icon={<Sparkles size={16} />} subtitle={`Semana de ${fmtDate(weekly.nextMonday)}`}>
               <EntryList entries={weekly.prioridades} kind="prioridade" date={weekly.nextMonday} label="Registrar prioridade da próxima semana" placeholder="Prioridade para a próxima semana…" />
-              {weekly.proximaSemana.length > 0 && <div className="mt-4"><p className="eyebrow mb-2">Já com prazo na próxima semana</p><TaskList tasks={weekly.proximaSemana} empty="" /></div>}
             </Section>
             <RoutineChart date={date} blocks={routine.items} />
           </div>

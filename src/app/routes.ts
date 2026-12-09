@@ -10,15 +10,12 @@ import { ROUTE_DATA } from '@/data/prefetch';
 export const PAGE_LOADERS = {
   '/rotina': () => import('@/pages/Rotina'),
   '/agenda': () => import('@/pages/Agenda'),
-  '/tarefas': () => import('@/pages/Tarefas'),
   '/equipes': () => import('@/pages/Equipes'),
   '/equipes/:personId': () => import('@/pages/EquipePessoa'),
   '/treinamentos': () => import('@/pages/Treinamentos'),
   '/reunioes': () => import('@/pages/Reunioes'),
-  '/okrs': () => import('@/pages/Okrs'),
   '/projetos': () => import('@/pages/Projetos'),
   '/relatorios': () => import('@/pages/Relatorios'),
-  '/integracoes': () => import('@/pages/Integracoes'),
   '/configuracoes': () => import('@/pages/Configuracoes'),
 } as const;
 type Path = keyof typeof PAGE_LOADERS;

@@ -1,8 +1,7 @@
 import { actions, getError, getItems, load } from './store';
 import { repo } from './index';
-import { DEFAULT_SETTINGS, INITIAL_TASKS, INSTITUTIONS, baseRoutineBlocks } from '@/domain/defaults';
-import type { Task } from '@/domain/types';
-import { nowIso, pool } from '@/lib/utils';
+import { DEFAULT_SETTINGS, INSTITUTIONS, baseRoutineBlocks } from '@/domain/defaults';
+import { pool } from '@/lib/utils';
 import type { RepositoryError } from './repository';
 import { todayISO, addDays } from '@/lib/time';
 import { periodMonths } from '@/lib/metrics';
@@ -32,16 +31,10 @@ async function doSeed(): Promise<boolean> {
   if (err) throw new Error(err);
   if (getItems('settings').length) return false;
   // Leituras e criações independentes vão em paralelo (antes: uma por vez, ~20 idas e voltas no 1º acesso).
-  const [insts, templates, tasks] = await Promise.all([repo('institutions').list(), repo('routine_templates').list(), repo('tasks').list()]);
-  const newTask = (t: (typeof INITIAL_TASKS)[number]): Omit<Task, 'id' | 'created_at' | 'updated_at'> => ({
-    ...t, institution_id: null, status: 'a_fazer', checklist: [], recurrence: 'nenhuma',
-    is_mission: false, mission_date: null, completed_at: null,
-    history: [{ at: nowIso(), action: 'Criada', detail: 'Dado inicial do sistema' }],
-  });
+  const [insts, templates] = await Promise.all([repo('institutions').list(), repo('routine_templates').list()]);
   await Promise.all([
     ...INSTITUTIONS.filter((i) => !insts.some((x) => x.code === i.code)).map((i) => createOnce('institutions', { ...i })),
     ...(templates.length ? [] : [repo('routine_templates').create({ name: 'Rotina-base', weekday: null, blocks: baseRoutineBlocks(), is_default: true })]),
-    ...INITIAL_TASKS.filter((t) => !tasks.some((x) => x.title === t.title && x.due_date === t.due_date)).map((t) => repo('tasks').create(newTask(t))),
   ]);
   // Por último, de propósito: marca "primeiro acesso concluído".
   await createOnce('settings', { ...DEFAULT_SETTINGS });
@@ -82,7 +75,6 @@ export async function seedDemo() {
     ]);
   } catch { /* banco sem a migration 0009: a demonstração segue sem ligações */ }
   await actions.create('feedbacks', { ...demo, person_id: p1.id, institution_id: inst, date: t, positives: 'Exemplo: boa abordagem inicial.', to_develop: 'Exemplo: contorno de objeções de preço.', action_plan: 'Exemplo: role-play semanal.', deadline: addDays(t, 14), status: 'aberto', reviews: [], confidential: true });
-  await actions.create('objectives', { ...demo, title: 'Objetivo de demonstração', institution_id: inst, cycle: '2026-T4', owner: 'Coordenação', key_results: [{ id: 'kr1', title: 'Exemplo de KR com meta', start: 0, target: 100, current: 40, unit: 'matrículas' }, { id: 'kr2', title: 'Exemplo de KR sem meta definida', start: 0, target: null, current: null, unit: '' }] });
 }
 
 export async function removeDemo() {
