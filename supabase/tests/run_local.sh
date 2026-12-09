@@ -37,3 +37,6 @@ $P -f "$ROOT/supabase/migrations/0008_rotina_dias_sem_blocos.sql"
 $P -f "$ROOT/supabase/migrations/0009_ligacoes.sql"
 # A 0010 pode ser reaplicada sem erro
 $P -f "$ROOT/supabase/migrations/0010_disparos_e_arquivos.sql"
+# Conferência da 0010 (supabase/conferir_0010.sql): nenhuma linha FALTANDO
+OUT="$($P -At -F" " -f "$ROOT/supabase/conferir_0010.sql")"; echo "$OUT"
+if echo "$OUT" | grep -q FALTANDO; then echo "conferir_0010 falhou"; exit 1; fi

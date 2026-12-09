@@ -75,6 +75,7 @@ Nenhum projeto Supabase foi criado ou conectado por este repositório. Siga na o
    - `0010_disparos_e_arquivos.sql` — Disparos (`dispatch_plans` rotina seg–sex, `dispatches` disparos registrados,
      `dispatch_budgets` orçamento e custo por lead da API por BU × mês) e Arquivos (`files` + bucket privado **arquivos**
      do Storage, 50 MB por arquivo, pasta por usuário), com RLS. Só adiciona; pode ser reaplicada.
+     Para conferir depois de rodar: `supabase/conferir_0010.sql` no SQL Editor — todas as linhas devem vir **OK**.
 3. **Fechar o cadastro público** — **Authentication → Sign In / Providers** → desligue **Allow new users to sign up**.
    Deixe **Email** ligado e **Confirm email** ligado.
 4. **Criar o seu usuário** — **Authentication → Users → Add user → Create new user**: e-mail, senha forte e marque
