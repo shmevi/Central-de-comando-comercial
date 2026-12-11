@@ -6,6 +6,8 @@
   são marcados como feitos direto na lista de pendentes.
 - **Relatórios** diário (rotina concluída, blocos sem status, conquistas, destaques, pendências para amanhã, anotação final)
   e semanal (rotina da semana, conquistas, prioridades da próxima semana, gráfico de horas), com PDF/CSV.
+  Visão **Time**: média de faturamento, conversão e ticket de cada pessoa em 3, 6 e 12 meses (lançamentos de
+  Equipes › Números), com média do time, quem está melhorando e ficha por pessoa (`features/reports/averages.ts`).
 - **Disparos** — aba Dia com **calendário do mês** (leads API/Evolution, gasto e rotina registrada/pendente por dia;
   clicar no dia abre a rotina dele), rotina de disparos de segunda a sexta por BU (canal API ou Evolution), registro diário dos leads
   disparados (pela rotina ou avulso), orçamento e custo por lead da API por BU × mês, gasto calculado
