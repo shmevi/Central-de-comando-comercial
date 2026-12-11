@@ -12,6 +12,10 @@
   (leads × custo por lead; Evolution sem custo), saldo, % usado, alerta a partir de 80% e CSV do mês.
   Aba **Gráficos**: gasto acumulado × orçamento com projeção do fim do mês, leads por dia (API × Evolution),
   gasto por BU com marca do orçamento, últimos 6 meses e os números em tabela.
+- **Equipes › Pessoas** — cartões com números do mês (leads, matrículas com ↑↓, conversão, receita), anel de ligações × meta,
+  mini-gráfico de 30 dias, situação do feedback (só depois de desbloquear), ranking do mês (top 3 em matrículas),
+  filtro por BU, ordenação e ficha lateral ao clicar (6 meses, ligações, feedbacks). Nomes e funções exibidos
+  padronizados (o cadastro não muda); selos e avatares com a cor da BU sempre legível (`src/lib/people.ts`).
 - **Efeitos visuais** (`src/components/ui/fx.tsx` + `src/styles/index.css`, classes `fx-*`): contagem dos números,
   anel de progresso, confete ao completar a rotina do dia, brilho na linha registrada, selo "Agora", mini-gráfico,
   barra de orçamento dourada/laranja/vermelha, entrada em cascata, troca de aba/página, borda que acende perto do mouse

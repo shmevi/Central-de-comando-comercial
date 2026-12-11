@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { Lock, MessageSquarePlus, Pencil, Plus, Trash2, UserPlus } from 'lucide-react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import { actions, useCollection } from '@/data/store';
 import { useScope } from '@/app/scope';
 import { useSettings } from '@/app/hooks';
@@ -14,15 +14,14 @@ import { useToast } from '@/components/ui/toast';
 import { SearchInput } from '@/components/ui/search';
 import type { Feedback, Person } from '@/domain/types';
 import { fmtDate, todayISO } from '@/lib/time';
-import { cn, nowIso } from '@/lib/utils';
+import { nowIso } from '@/lib/utils';
 import { checkPin } from '@/lib/pin';
 import { MetricsTab } from '@/features/metrics/MetricsTab';
 import { CallsTab } from '@/features/calls/CallsTab';
+import { PeopleTab } from '@/features/people/PeopleTab';
 import { FeedbackMetricsPanel, FeedbackMetricsSummary, hasSnapshot, snapshotFor } from '@/features/metrics/FeedbackMetrics';
 
 type Tab = 'pessoas' | 'numeros' | 'ligacoes' | 'feedbacks';
-/** Iniciais para o avatar (até 2 letras). */
-const initials = (name: string) => name.trim().split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join('') || '?';
 
 function PersonDialog({ open, onOpenChange, person, onDelete }: { open: boolean; onOpenChange: (o: boolean) => void; person: Person | null; onDelete?: (p: Person) => Promise<boolean> }) {
   const toast = useToast();
@@ -176,29 +175,8 @@ export default function Equipes() {
           {tab === 'pessoas' ? <Button onClick={() => setNewP(true)}><UserPlus size={16} />Pessoa</Button> : tab === 'feedbacks' && !restricted && <Button onClick={() => setNewF('')}><MessageSquarePlus size={16} />Feedback</Button>}</>} />
       <SearchInput id="busca-eq" className="mb-3 max-w-md" placeholder="Buscar por nome…" value={q} onChange={setQ} />
       {people.error ? <ErrorState message={people.error} onRetry={people.reload} /> : people.loading ? <Loading /> : tab === 'numeros' ? <MetricsTab q={q} /> : tab === 'ligacoes' ? <CallsTab q={q} /> : tab === 'pessoas' ? (
-        ps.length === 0 ? <EmptyState title="Nenhuma pessoa" description="Cadastre a equipe comercial e vincule cada pessoa às instituições em que atua." action={<Button onClick={() => setNewP(true)}><Plus size={16} />Pessoa</Button>} /> : (
-          <ul className="grid gap-2 lg:grid-cols-2 [&>*]:min-w-0">
-            {ps.map((p) => {
-              const nf = feedbacks.items.filter((f) => f.person_id === p.id).length;
-              return (
-                <li key={p.id} className={cn('flex items-center gap-3 rounded-xl border border-border/70 bg-surface/60 px-3 py-2.5', !p.active && 'opacity-60')}>
-                  <span aria-hidden className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-surface-3 text-sm font-semibold text-gold">{initials(p.name)}</span>
-                  <Link to={`/equipes/${p.id}`} aria-label={`Números de ${p.name}`} className="min-w-0 flex-1 hover:text-gold">
-                    <div className="truncate text-sm font-medium">{p.name}</div>
-                    <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
-                      <span>{p.role || 'Função não informada'}{!p.active && ' · inativa'}</span>
-                      {p.institution_ids.map((i) => <InstitutionBadge key={i} id={i} />)}
-                      {!restricted && nf > 0 && <span>{nf} {nf === 1 ? 'feedback' : 'feedbacks'}</span>}
-                      {p.is_demo && <DemoBadge />}
-                    </div>
-                  </Link>
-                  <Button variant="ghost" size="icon" className="h-9 w-9 shrink-0" aria-label={`Dar feedback para ${p.name}`} title="Dar feedback" onClick={() => { setTab('feedbacks'); if (!restricted) setNewF(p.id); }}><MessageSquarePlus size={16} /></Button>
-                  <Button variant="ghost" size="icon" className="h-9 w-9 shrink-0" aria-label={`Editar ${p.name}`} title="Editar" onClick={() => setEditP(p)}><Pencil size={15} /></Button>
-                </li>
-              );
-            })}
-          </ul>
-        )
+        ps.length === 0 ? <EmptyState title="Nenhuma pessoa" description="Cadastre a equipe comercial e vincule cada pessoa às instituições em que atua." action={<Button onClick={() => setNewP(true)}><Plus size={16} />Pessoa</Button>} />
+          : <PeopleTab people={ps} restricted={restricted} onUnlock={() => setTab('feedbacks')} onEdit={setEditP} onFeedback={(p) => { setTab('feedbacks'); if (!restricted) setNewF(p.id); }} />
       ) : restricted ? <PinGate onUnlock={() => { unlockedThisSession = true; setUnlocked(true); }} /> : feedbacks.loading ? <Loading /> : fs.length === 0 ? <EmptyState title="Nenhum feedback" action={<Button onClick={() => setNewF('')}><Plus size={16} />Feedback</Button>} /> : (
         <ul className="space-y-2">
           {fs.map((f) => (

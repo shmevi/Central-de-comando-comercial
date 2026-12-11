@@ -241,6 +241,18 @@ const ok = (c, m) => { console.log(`${c ? '✔' : '✘'} ${m}`); if (!c) fails++
     await p.click('role=dialog >> button:has-text("Salvar")'); await p.waitForTimeout(300);
     const fbCard = p.locator(`li:has-text("${NOME}"):has-text("Boa conversão")`);
     ok(await fbCard.locator('text=/Números no feedback .*30,0%/').count() === 1, 'feedback salvo com os números');
+    // Pessoas: cartão com números do mês, ranking, situação do feedback e ficha lateral
+    await p.goto(BASE + '/equipes'); await p.waitForTimeout(300);
+    ok(await p.locator('li.card >> text=/Feedback em aberto|Em acompanhamento|Plano concluído/').count() === 0, 'pessoas: situação do feedback escondida enquanto os feedbacks estão bloqueados');
+    await p.click('text=Desbloquear para ver a situação dos feedbacks'); await p.click('button:has-text("Entrar mesmo assim")');
+    await p.click('role=radio[name="Pessoas"]'); await p.waitForTimeout(300);
+    const pc = p.locator(`li.card:has-text("${NOME}")`);
+    ok(await pc.locator('dd:has-text("30,0%")').count() === 1 && await pc.locator('dd:has-text("12")').count() >= 1, 'pessoas: números do mês no cartão (matrículas e conversão)');
+    ok(await pc.locator('text=/Feedback em aberto|Em acompanhamento|Plano concluído/').count() === 1, 'pessoas: situação do feedback no cartão');
+    ok(await p.locator(`section[aria-label^="Ranking"] >> text=${NOME}`).count() === 1, 'pessoas: ranking do mês');
+    await p.click(`button[aria-label="Abrir ficha de ${NOME}"]`); await p.waitForSelector('role=dialog >> text=Matrículas · últimos 6 meses');
+    ok(await p.locator('role=dialog >> section[aria-label="Feedbacks"] >> li').count() === 1, 'pessoas: ficha lateral com histórico e feedbacks');
+    await p.keyboard.press('Escape');
     // mudar o lançamento depois NÃO altera o feedback (congelado)
     await p.goto(BASE + '/equipes?aba=numeros'); await p.getByRole('combobox', { name: /^Instituição/ }).first().selectOption({ label: 'CPPEM' });
     await card.getByRole('button', { name: `Editar lançamento de ${NOME}` }).click(); await field('Matrículas').fill('20'); await p.click('role=dialog >> button:has-text("Salvar")'); await p.waitForTimeout(300);

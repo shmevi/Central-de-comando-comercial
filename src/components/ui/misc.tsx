@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { AlertTriangle, Inbox, Loader2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { readableColor } from '@/lib/people';
 import { Button } from './button';
 
 export function Card({ className, ...p }: React.HTMLAttributes<HTMLDivElement>) { return <div className={cn('card', className)} {...p} />; }
@@ -20,8 +21,14 @@ export function CardHeader({ title, icon, action, subtitle }: { title: string; i
     </div>
   );
 }
+/** Selo. Com `color`, o texto fica sempre legível: a cor é clareada (tema escuro) ou escurecida (tema claro) até 4,5:1. */
 export function Badge({ className, children, color }: { className?: string; children: React.ReactNode; color?: string }) {
-  return <span className={cn('chip border-border/80 text-muted', className)} style={color ? { borderColor: `${color}55`, color, background: `${color}12` } : undefined}>{children}</span>;
+  return <span className={cn('chip', color ? 'badge-color' : 'border-border/80 text-muted', className)} style={color ? colorVars(color) : undefined}>{children}</span>;
+}
+/** Variáveis CSS de uma cor de marca (BU): texto legível em cada tema + borda e fundo suaves. */
+export function colorVars(color: string): React.CSSProperties {
+  const d = readableColor(color, 'dark') ?? color, l = readableColor(color, 'light') ?? color;
+  return { ['--c' as string]: color, ['--c-d' as string]: d, ['--c-l' as string]: l };
 }
 /** Selo discreto de item sincronizado do Notion. */
 export function NotionBadge() {

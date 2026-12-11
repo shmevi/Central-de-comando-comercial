@@ -57,6 +57,11 @@
 
   /* Selos */
   .chip { @apply inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] font-medium leading-4; }
+  /* Selo com cor de BU: --c-d / --c-l vêm de colorVars() (texto ≥ 4,5:1 em cada tema). */
+  .badge-color { color: var(--c-d); border-color: color-mix(in srgb, var(--c-d) 45%, transparent); background: color-mix(in srgb, var(--c) 14%, transparent); }
+  :root[data-theme='light'] .badge-color { color: var(--c-l); border-color: color-mix(in srgb, var(--c-l) 40%, transparent); background: color-mix(in srgb, var(--c) 10%, transparent); }
+  .avatar-color { color: var(--c-d); background: color-mix(in srgb, var(--c) 24%, rgb(var(--surface-2))); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 55%, transparent); }
+  :root[data-theme='light'] .avatar-color { color: var(--c-l); background: color-mix(in srgb, var(--c) 16%, white); }
   .demo-badge { @apply chip border-orange/40 bg-orange/10 uppercase tracking-wider text-orange; }
 
   /* Tipografia de identidade */
@@ -71,6 +76,8 @@
   .fx-rise { animation: fx-rise .5s cubic-bezier(.2,.8,.2,1) both; animation-delay: calc(var(--i, 0) * 60ms); }
   /* Troca de aba/página. */
   .fx-pane { animation: fx-pane .3s cubic-bezier(.2,.8,.2,1) both; }
+  .fx-grow { transform-origin: bottom; animation: fx-grow .6s cubic-bezier(.2,.8,.2,1) both .1s; }
+  .fx-sheet[data-state='open'] { animation: fx-sheet .28s cubic-bezier(.2,.8,.2,1); }
   /* Linha recém-registrada pisca em dourado. */
   .fx-flash { animation: fx-flash 1.1s ease-out; }
   .fx-pop { animation: fx-pop .4s cubic-bezier(.3,1.6,.5,1) both; }
@@ -83,6 +90,8 @@
   .fx-confetti { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 5; border-radius: inherit; }
   .fx-confetti i { position: absolute; top: -12px; width: 6px; height: 10px; border-radius: 2px; animation: fx-fall 1.8s ease-in forwards; }
   @keyframes fx-rise { from { opacity: 0; transform: translateY(10px); } }
+  @keyframes fx-grow { from { transform: scaleY(0); } }
+  @keyframes fx-sheet { from { transform: translateX(100%); } }
   @keyframes fx-pane { from { opacity: 0; transform: translateY(6px); } }
   @keyframes fx-flash { 0%, 35% { background-color: rgb(var(--gold-300) / .16); box-shadow: inset 3px 0 0 rgb(var(--gold-300)); } }
   @keyframes fx-pop { from { transform: scale(0); } }
