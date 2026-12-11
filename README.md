@@ -91,7 +91,7 @@ Nenhum projeto Supabase foi criado ou conectado por este repositório. Siga na o
 
 ### 2. Vercel ou Netlify (site)
 
-O repositório já tem `vercel.json` e `netlify.toml` prontos (build, rotas internas como `/tarefas` e cabeçalhos de segurança).
+O repositório já tem `vercel.json` e `netlify.toml` prontos (build, rotas internas como `/disparos` e cabeçalhos de segurança).
 
 **Vercel:** *Add New → Project* → importe o repositório do GitHub → o framework **Vite** é detectado sozinho →
 em **Environment Variables** cadastre `VITE_DATA_MODE=supabase`, `VITE_SUPABASE_URL` e `VITE_SUPABASE_PUBLISHABLE_KEY` → **Deploy**.
@@ -100,6 +100,10 @@ em **Environment Variables** cadastre `VITE_DATA_MODE=supabase`, `VITE_SUPABASE_
 `netlify.toml` → em **Site configuration → Environment variables** cadastre as mesmas três variáveis → **Deploy**.
 
 Depois do primeiro deploy, copie o endereço do site para o passo 1.5 (Site URL / Redirect URLs).
+
+**Atualização automática:** na Vercel, a branch de produção deve ser `main` (*Settings → Environments → Production →
+Branch Tracking*) com *Auto-assign Custom Production Domains* ligado. Assim, cada envio para a `main` entra no ar sozinho,
+sem precisar de *Promote to Production*. Envios para outras branches geram só versões de prévia.
 
 ### 3. Primeiro acesso
 
