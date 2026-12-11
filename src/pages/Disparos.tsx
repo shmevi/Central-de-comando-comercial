@@ -32,7 +32,7 @@ const TABS = [{ value: 'dia', label: 'Dia' }, { value: 'rotina', label: 'Rotina'
 type Tab = (typeof TABS)[number]['value'];
 const isTab = (v: string | null): v is Tab => TABS.some((t) => t.value === v);
 const monthLabel = (m: string) => `${MONTHS[Number(m.slice(5, 7)) - 1]} de ${m.slice(0, 4)}`;
-const isMissingTable = (e: string | null) => !!e && /dispatch|does not exist|schema cache|not found|404/i.test(e);
+const isMissingTable = (e: string | null) => !!e && /dispatch|não encontrada|does not exist|schema cache|not found|404/i.test(e);
 const CHANNEL_OPTIONS = (['api', 'evolution'] as const).map((c) => ({ value: c, label: CHANNEL_LABEL[c] }));
 const STATUS_CLS: Record<MonthSummary['status'], string> = {
   ok: 'border-success/50 bg-success/10 text-success', atencao: 'border-orange/50 bg-orange/10 text-orange',
@@ -45,7 +45,7 @@ function ChannelChip({ channel }: { channel: DispatchChannel }) {
 }
 
 function MissingTable() {
-  return <ErrorState message="As tabelas de disparos ainda não existem no banco. Aplique a migration 0010_disparos_e_arquivos.sql no Supabase (SQL Editor) e recarregue." />;
+  return <ErrorState message="As tabelas de disparos ainda não existem no banco. Rode o arquivo supabase/migrations/0010_disparos_e_arquivos.sql inteiro no SQL Editor do Supabase (deve terminar com “Success”) e recarregue a página." />;
 }
 
 export default function Disparos() {

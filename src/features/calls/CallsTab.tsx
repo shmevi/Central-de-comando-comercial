@@ -18,7 +18,7 @@ const STATUS_CLS: Record<CallStatus, string> = {
   abaixo: 'border-orange/50 bg-orange/10 text-orange', nao_batida: 'border-danger/50 bg-danger/10 text-danger', sem_meta: 'border-border text-muted',
 };
 const monthLabel = (m: string) => `${MONTHS[Number(m.slice(5, 7)) - 1]} de ${m.slice(0, 4)}`;
-const isMissingTable = (e: string | null) => !!e && /person_calls|call_goals|does not exist|schema cache|not found|404/i.test(e);
+const isMissingTable = (e: string | null) => !!e && /person_calls|call_goals|não encontrada|does not exist|schema cache|not found|404/i.test(e);
 
 /**
  * Aba "Ligações" de Equipes: registro DIÁRIO de quantas ligações cada vendedor fez, soma do mês e meta.

@@ -147,3 +147,6 @@ begin
   create policy arquivos_delete_own on storage.objects for delete to authenticated
     using (bucket_id = 'arquivos' and (storage.foldername(name))[1] = (select auth.uid())::text);
 end $$;
+
+-- Faz a API do Supabase (PostgREST) enxergar as tabelas novas na hora, sem esperar o recarregamento automático.
+notify pgrst, 'reload schema';

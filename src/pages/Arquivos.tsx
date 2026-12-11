@@ -19,7 +19,7 @@ import { fmtDateTime } from '@/lib/time';
  * Arquivos: enviar, baixar, renomear e excluir. Cada arquivo pode ficar ligado a uma BU (ou ser geral)
  * e segue o filtro de instituição do topo. No Supabase o conteúdo fica no bucket privado "arquivos".
  */
-const isMissingTable = (e: string | null) => !!e && /files|does not exist|schema cache|not found|404/i.test(e);
+const isMissingTable = (e: string | null) => !!e && /files|não encontrada|does not exist|schema cache|not found|404/i.test(e);
 
 export default function Arquivos() {
   const files = useCollection('files');
@@ -83,7 +83,7 @@ export default function Arquivos() {
       <SearchInput id="busca-arquivos" className="mb-3 max-w-md" placeholder="Buscar pelo nome ou observação…" value={q} onChange={setQ} />
 
       {files.error ? (isMissingTable(files.error)
-        ? <ErrorState message="A tabela de arquivos ainda não existe no banco. Aplique a migration 0010_disparos_e_arquivos.sql no Supabase (SQL Editor) e recarregue." />
+        ? <ErrorState message="A tabela de arquivos ainda não existe no banco. Rode o arquivo supabase/migrations/0010_disparos_e_arquivos.sql inteiro no SQL Editor do Supabase (deve terminar com “Success”) e recarregue a página." />
         : <ErrorState message={files.error} onRetry={files.reload} />)
         : files.loading ? <Loading />
         : list.length === 0 ? <EmptyState icon={<FileText />} title={q ? 'Nada encontrado' : 'Nenhum arquivo'} description={q ? 'Tente outro termo.' : 'Envie listas de leads, artes, planilhas e documentos para deixar tudo num lugar só.'} /> : (
