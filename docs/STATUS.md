@@ -43,6 +43,12 @@
 - **Feedback em números** (Equipes): lançamento mensal de leads, matrículas e valor por pessoa × instituição; conversão e
   ticket médio calculados (nunca gravados); página da pessoa com variação, média de 3 meses, média da equipe, gráficos e
   tabela; painel no feedback com os números congelados ao salvar. Tabela `person_metrics` (migration 0007).
+- **Equipes › Números** — duas visões. *Por pessoa* (padrão): lista com mini-gráfico; faturamento, conversão e ticket em
+  destaque com comparação ao mês anterior, à média de 3/6/12 meses (escolhida pelo usuário) e ao time; tabela de médias
+  3/6/12 meses; leitura do mês; gráficos de faturamento, conversão, ticket e vendas; posição no time; histórico mês a mês;
+  lançar direto na pessoa. *Time*: resumo do mês, quem falta lançar, vendas do time em 6 meses, conversão por pessoa e
+  tabela de lançamento de todos (copiar mês anterior, salvar tudo). Na tela, "matrículas" virou "Vendas" e "valor" virou
+  "Faturamento" (o banco continua com `enrollments` e `revenue`).
 
 - **Ligações por vendedor** (Equipes → Ligações): registro diário de quantas ligações cada vendedor fez, por instituição; soma do mês, média por dia útil, ritmo e meta do mês ("Meta batida", "No ritmo", "Abaixo do ritmo"); a meta vale para os meses seguintes até ser trocada. Tabelas `person_calls` e `call_goals` (migration 0009).
 - **Busca em tudo** (lupa no topo ou Ctrl+K): pessoas, reuniões, agenda, projetos, treinamentos e anotações, na instituição escolhida; abre o item encontrado. Feedbacks ficam de fora (podem ter PIN).

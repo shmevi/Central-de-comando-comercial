@@ -1,0 +1,119 @@
+/**
+ * Números por pessoa (aba Equipes › Números) — funções PURAS (sem banco, sem React).
+ *
+ * Regras (as mesmas de `metrics.ts`):
+ * - Só leads, vendas (campo `enrollments`) e faturamento (`revenue`) são digitados; conversão e ticket são calculados.
+ * - Médias de um período usam só os meses COM lançamento (mês vazio não vira zero):
+ *   leads, vendas e faturamento = média por mês; conversão = Σ vendas ÷ Σ leads; ticket = Σ faturamento ÷ Σ vendas.
+ * - Faturamento vazio num mês fica fora da média de faturamento e do ticket (o resto do mês conta).
+ * - Média do time: pessoas com lançamento no mesmo mês e instituição; conversão e ticket ponderados (Σ/Σ).
+ */
+import type { PersonMetric } from '@/domain/types';
+import { addMonths, conversion, fmtBRL, ticket, totals, type MonthTotals } from '@/lib/metrics';
+
+type Entry = Pick<PersonMetric, 'person_id' | 'institution_id' | 'month' | 'leads' | 'enrollments' | 'revenue'>;
+
+/** Os `n` meses que terminam em `end` ('yyyy-mm-01'), do mais antigo ao mais recente. */
+export const lastMonths = (end: string, n: number) => Array.from({ length: n }, (_, i) => addMonths(end, i - n + 1));
+
+/** Último mês com lançamento até `month` (inclusive), olhando até `lookback` meses para trás. */
+export function lastLaunched(entries: Entry[], month: string, lookback = 24): string | null {
+  for (let i = 0; i < lookback; i++) {
+    const m = addMonths(month, -i);
+    if (entries.some((e) => e.month === m)) return m;
+  }
+  return null;
+}
+
+export interface PeriodAverage {
+  /** Meses com lançamento usados na média (0 → tudo null). */
+  months: number;
+  leads: number | null; sales: number | null; revenue: number | null;
+  conversion: number | null; ticket: number | null;
+}
+
+/** Média de um período (lista de meses) para os lançamentos dados (normalmente de uma pessoa). */
+export function periodAverage(entries: Entry[], months: string[]): PeriodAverage {
+  const got = months.map((m) => totals(entries, m)).filter((x): x is MonthTotals => !!x);
+  if (!got.length) return { months: 0, leads: null, sales: null, revenue: null, conversion: null, ticket: null };
+  const withRev = got.filter((x) => x.revenue != null);
+  const sum = (list: MonthTotals[], k: 'leads' | 'enrollments' | 'revenue') => list.reduce((s, x) => s + (x[k] ?? 0), 0);
+  return {
+    months: got.length,
+    leads: sum(got, 'leads') / got.length,
+    sales: sum(got, 'enrollments') / got.length,
+    revenue: withRev.length ? sum(withRev, 'revenue') / withRev.length : null,
+    conversion: conversion({ leads: sum(got, 'leads'), enrollments: sum(got, 'enrollments') }),
+    ticket: withRev.length ? ticket({ enrollments: sum(withRev, 'enrollments'), revenue: sum(withRev, 'revenue') }) : null,
+  };
+}
+
+export interface TeamMonth {
+  /** Pessoas com lançamento no mês. */
+  people: number;
+  rows: { person_id: string; t: MonthTotals }[];
+  /** Média por pessoa. */
+  leads: number; sales: number; revenue: number | null;
+  /** Ponderadas (Σ/Σ). */
+  conversion: number | null; ticket: number | null;
+  /** Somas do time. */
+  sum: { leads: number; sales: number; revenue: number | null };
+}
+
+/** Números do time num mês (os lançamentos já vêm filtrados pela instituição). Ninguém lançou → null. */
+export function teamMonth(entries: Entry[], month: string): TeamMonth | null {
+  const ids = [...new Set(entries.filter((e) => e.month === month).map((e) => e.person_id))];
+  if (!ids.length) return null;
+  const rows = ids.map((id) => ({ person_id: id, t: totals(entries.filter((e) => e.person_id === id), month)! }));
+  const leads = rows.reduce((s, r) => s + r.t.leads, 0), sales = rows.reduce((s, r) => s + r.t.enrollments, 0);
+  const withRev = rows.filter((r) => r.t.revenue != null);
+  const rev = withRev.reduce((s, r) => s + (r.t.revenue ?? 0), 0);
+  return {
+    people: rows.length, rows,
+    leads: leads / rows.length, sales: sales / rows.length, revenue: withRev.length ? rev / withRev.length : null,
+    conversion: conversion({ leads, enrollments: sales }),
+    ticket: withRev.length ? ticket({ enrollments: withRev.reduce((s, r) => s + r.t.enrollments, 0), revenue: rev }) : null,
+    sum: { leads, sales, revenue: withRev.length ? rev : null },
+  };
+}
+
+/** Posição (1 = maior) de `id` entre os valores não vazios. Sem valor → null. */
+export function rankOf(values: { id: string; v: number | null }[], id: string): { pos: number; of: number } | null {
+  const list = values.filter((x): x is { id: string; v: number } => x.v != null && Number.isFinite(x.v)).sort((a, b) => b.v - a.v);
+  const i = list.findIndex((x) => x.id === id);
+  return i < 0 ? null : { pos: i + 1, of: list.length };
+}
+
+export type InsightTone = 'bom' | 'atencao' | 'info';
+export interface Insight { tone: InsightTone; text: string }
+
+const pct1 = (v: number) => (v * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 });
+const brl = (v: number) => fmtBRL(v);
+
+/**
+ * "Leitura do mês": frases geradas só a partir dos números (nada de opinião).
+ * `n` é o tamanho do período da média (3, 6 ou 12 meses); `best` diz se o faturamento do mês é o maior do período.
+ */
+export function insights({ cur, avg, team, n, best }: { cur: MonthTotals; avg: PeriodAverage; team: TeamMonth | null; n: number; best: boolean }): Insight[] {
+  const out: Insight[] = [];
+  const conv = conversion(cur), tk = ticket(cur);
+  if (cur.revenue != null) {
+    if (best && avg.months > 1) out.push({ tone: 'bom', text: `Maior faturamento dos últimos ${n} meses: ${brl(cur.revenue)}.` });
+    if (avg.revenue != null && avg.months > 1 && avg.revenue > 0) {
+      const d = cur.revenue / avg.revenue - 1;
+      if (Math.abs(d) >= 0.005) out.push({ tone: d > 0 ? 'bom' : 'atencao', text: `Faturamento ${pct1(Math.abs(d))}% ${d > 0 ? 'acima' : 'abaixo'} da média dos últimos ${n} meses (${brl(avg.revenue)}).` });
+    }
+    if (team && team.people > 1 && team.revenue != null) out.push({ tone: cur.revenue >= team.revenue ? 'bom' : 'atencao', text: `Fatura ${cur.revenue >= team.revenue ? 'acima' : 'abaixo'} da média por pessoa do time (${brl(team.revenue)}).` });
+  }
+  if (conv != null && team && team.people > 1 && team.conversion != null) {
+    const d = conv - team.conversion;
+    if (Math.abs(d) >= 0.0005) out.push({ tone: d > 0 ? 'bom' : 'atencao', text: `Conversão ${pct1(Math.abs(d))} p.p. ${d > 0 ? 'acima' : 'abaixo'} da média do time (${pct1(team.conversion)}%).` });
+    if (cur.leads > team.leads * 1.08 && d < 0) out.push({ tone: 'info', text: 'Recebe mais leads que a média do time, mas converte menos: vale olhar o atendimento e o follow-up.' });
+    else if (cur.leads < team.leads * 0.92 && d >= 0) out.push({ tone: 'info', text: 'Converte bem, mas recebe menos leads que a média do time: pode receber mais leads.' });
+  }
+  if (tk != null && team && team.people > 1 && team.ticket != null) {
+    const d = tk / team.ticket - 1;
+    if (Math.abs(d) > 0.02) out.push({ tone: d > 0 ? 'bom' : 'atencao', text: `Ticket médio ${d > 0 ? 'acima' : 'abaixo'} do time (${brl(tk)} contra ${brl(team.ticket)}).` });
+  }
+  return out;
+}

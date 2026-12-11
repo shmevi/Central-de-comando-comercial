@@ -87,6 +87,8 @@
   /* Selo "agora": ponto com onda. */
   .fx-ping { position: relative; }
   .fx-ping::after { content: ''; position: absolute; inset: 0; border-radius: 9999px; background: inherit; animation: fx-ping 1.4s ease-out infinite; }
+  /* Gráficos: brilho suave no mês atual / na linha da pessoa. */
+  .chart-glow { filter: drop-shadow(0 0 6px rgb(var(--gold-300) / .45)); }
   .fx-confetti { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 5; border-radius: inherit; }
   .fx-confetti i { position: absolute; top: -12px; width: 6px; height: 10px; border-radius: 2px; animation: fx-fall 1.8s ease-in forwards; }
   @keyframes fx-rise { from { opacity: 0; transform: translateY(10px); } }

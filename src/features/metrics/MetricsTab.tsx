@@ -1,39 +1,54 @@
 import * as React from 'react';
-import { Link } from 'react-router-dom';
-import { BarChart3, Pencil, Plus, Trash2 } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
+import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import { actions, useCollection } from '@/data/store';
 import { useInstitutions } from '@/app/hooks';
 import { useScope } from '@/app/scope';
 import { Button } from '@/components/ui/button';
-import { Card, DemoBadge, EmptyState, ErrorState, Loading } from '@/components/ui/misc';
-import { SelectField, TextField } from '@/components/ui/form';
+import { Card, EmptyState, ErrorState, Loading, Segmented } from '@/components/ui/misc';
+import { SelectField } from '@/components/ui/form';
 import { useConfirm } from '@/components/ui/dialog';
 import { useToast } from '@/components/ui/toast';
 import type { PersonMetric } from '@/domain/types';
-import { conversion, fmtBRL, fmtInt, fmtMonth, fmtPct, monthKey, overflow, ticket } from '@/lib/metrics';
+import { addMonths, fmtMonth, monthKey } from '@/lib/metrics';
 import { todayISO } from '@/lib/time';
+import { monthLong } from './bits';
 import { MetricDialog } from './MetricDialog';
-import { OverflowMark } from './MetricsTable';
+import { PersonNumbers, type Win } from './PersonNumbers';
+import { TeamNumbers } from './TeamNumbers';
 
-/** Aba "Números" de Equipes: lançamento do mês por pessoa × instituição (respeita o filtro de instituição). */
+type View = 'pessoa' | 'time';
+
+/**
+ * Aba "Números" de Equipes. Duas visões sobre os mesmos lançamentos (pessoa × instituição × mês):
+ * - "Por pessoa" (padrão): o resultado individual, com médias de 3, 6 e 12 meses e comparação com o time;
+ * - "Time": resumo, pendências, gráficos e a tabela para lançar todo mundo.
+ * A visão e a pessoa escolhida ficam na URL (?visao=time&pessoa=id).
+ */
 export function MetricsTab({ q }: { q: string }) {
   const people = useCollection('people');
   const metrics = useCollection('person_metrics');
-  const { active } = useInstitutions();
+  const { active, byId } = useInstitutions();
   const { scope, matches } = useScope();
   const { confirm, confirmNode } = useConfirm();
   const toast = useToast();
-  const cur = monthKey(todayISO()).slice(0, 7);
+  const [params, setParams] = useSearchParams();
+  const cur = monthKey(todayISO());
   const [month, setMonth] = React.useState(cur);
+  const [win, setWin] = React.useState<Win>(6);
   const instOptions = active.filter((i) => matches(i.id));
   const [inst, setInst] = React.useState('');
   const institution = instOptions.some((i) => i.id === inst) ? inst : (instOptions.find((i) => i.id === scope)?.id ?? instOptions[0]?.id ?? '');
   const [editing, setEditing] = React.useState<PersonMetric | null>(null);
   const [creating, setCreating] = React.useState<Partial<PersonMetric> | null>(null);
-  const m01 = `${month}-01`;
+  const view: View = params.get('visao') === 'time' ? 'time' : 'pessoa';
+  const who = params.get('pessoa');
+  const setParam = (k: string, v: string | null) => { const n = new URLSearchParams(params); if (v) n.set(k, v); else n.delete(k); setParams(n, { replace: true }); };
+  const acronyms = React.useMemo(() => active.flatMap((i) => [i.code, i.name]).filter(Boolean) as string[], [active]);
 
+  const entries = React.useMemo(() => metrics.items.filter((e) => e.institution_id === institution), [metrics.items, institution]);
   const list = people.items
-    .filter((p) => p.institution_ids.includes(institution) || metrics.items.some((x) => x.person_id === p.id && x.institution_id === institution && x.month === m01))
+    .filter((p) => p.institution_ids.includes(institution) || entries.some((x) => x.person_id === p.id && x.month === month))
     .filter((p) => !q || `${p.name} ${p.role}`.toLowerCase().includes(q.toLowerCase()))
     .sort((a, b) => Number(!a.active) - Number(!b.active) || a.name.localeCompare(b.name, 'pt-BR'));
 
@@ -41,62 +56,34 @@ export function MetricsTab({ q }: { q: string }) {
     if (!(await confirm({ title: 'Excluir lançamento', message: `Excluir o lançamento de ${name} em ${fmtMonth(m.month)}? Os números desse mês voltam a ficar vazios.`, danger: true, confirmLabel: 'Excluir' }))) return;
     try { await actions.remove('person_metrics', m.id); toast('Lançamento excluído.'); } catch (e) { toast((e as Error).message, 'erro'); }
   }
+  const openPerson = (id: string) => { const n = new URLSearchParams(params); n.set('pessoa', id); n.delete('visao'); setParams(n, { replace: true }); window.scrollTo({ top: 0, behavior: 'smooth' }); };
 
   if (metrics.error) return <ErrorState message={metrics.error} onRetry={metrics.reload} />;
   if (metrics.loading || people.loading) return <Loading />;
+  const color = byId[institution]?.color ?? null;
   return (
-    <div className="space-y-3">
-      <Card className="grid gap-3 p-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
-        <TextField label="Mês" type="month" max={cur} value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} />
+    <div className="space-y-4">
+      <Segmented label="Visão" value={view} onChange={(v) => setParam('visao', v === 'time' ? 'time' : null)} options={[{ value: 'pessoa', label: 'Por pessoa' }, { value: 'time', label: 'Time' }]} />
+      <Card className="grid gap-3 p-3 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:items-end">
+        <div>
+          <p className="label">Mês</p>
+          <div className="flex items-center gap-1">
+            <Button variant="ghost" size="icon" aria-label="Mês anterior" onClick={() => setMonth(addMonths(month, -1))}><ChevronLeft size={18} /></Button>
+            <span className="min-w-[160px] text-center text-sm font-semibold" aria-live="polite">{monthLong(month)}</span>
+            <Button variant="ghost" size="icon" aria-label="Próximo mês" disabled={month >= cur} onClick={() => setMonth(addMonths(month, 1))}><ChevronRight size={18} /></Button>
+          </div>
+        </div>
         <SelectField label="Instituição" value={institution} onChange={(e) => setInst(e.target.value)} options={instOptions.map((i) => ({ value: i.id, label: i.name }))} placeholder={instOptions.length ? undefined : 'Nenhuma instituição ativa'} />
-        <Button onClick={() => setCreating({ institution_id: institution, month: m01 })} disabled={!institution}><Plus size={16} />Lançar</Button>
+        {view === 'time' && <Button variant="secondary" onClick={() => setCreating({ institution_id: institution, month })} disabled={!institution}><Plus size={16} />Lançar</Button>}
       </Card>
       {!institution ? <EmptyState title="Sem instituição" description="Ative uma instituição em Configurações para lançar números." />
         : list.length === 0 ? <EmptyState title="Nenhuma pessoa nesta instituição" description="Vincule pessoas à instituição na aba Pessoas." />
-        : (
-          <ul className="grid gap-3 lg:grid-cols-2" aria-label={`Lançamentos de ${fmtMonth(m01)}`}>
-            {list.map((p) => {
-              const m = metrics.items.find((x) => x.person_id === p.id && x.institution_id === institution && x.month === m01);
-              return (
-                <li key={p.id}><Card className="space-y-2 p-4">
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="font-semibold [overflow-wrap:anywhere]">{p.name} {(p.is_demo || m?.is_demo) && <DemoBadge />}</div>
-                      <div className="text-xs text-muted">{p.role || 'Função não informada'}{!p.active && ' · inativo'}</div>
-                    </div>
-                    <div className="flex items-center">
-                      <Button variant="ghost" size="sm" asChild><Link to={`/equipes/${p.id}`} aria-label={`Ver números de ${p.name}`}><BarChart3 size={14} />Ver números</Link></Button>
-                      {m && <>
-                        <Button variant="ghost" size="icon" aria-label={`Editar lançamento de ${p.name}`} onClick={() => setEditing(m)}><Pencil size={15} /></Button>
-                        <Button variant="ghost" size="icon" aria-label={`Excluir lançamento de ${p.name}`} onClick={() => del(m, p.name)}><Trash2 size={15} /></Button>
-                      </>}
-                    </div>
-                  </div>
-                  {m ? (
-                    <dl className="grid grid-cols-3 gap-2 text-sm sm:grid-cols-5">
-                      <Cell label="Leads" value={fmtInt(m.leads)} />
-                      <Cell label="Matrículas" value={fmtInt(m.enrollments)} extra={overflow(m) ? <OverflowMark /> : null} />
-                      <Cell label="Conversão" value={fmtPct(conversion(m))} />
-                      <Cell label="Valor" value={fmtBRL(m.revenue)} />
-                      <Cell label="Ticket médio" value={fmtBRL(ticket(m))} />
-                    </dl>
-                  ) : (
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted">
-                      <span>Sem lançamento em {fmtMonth(m01)}.</span>
-                      <Button variant="secondary" size="sm" onClick={() => setCreating({ person_id: p.id, institution_id: institution, month: m01 })} aria-label={`Lançar ${fmtMonth(m01)} de ${p.name}`}><Plus size={14} />Lançar</Button>
-                    </div>
-                  )}
-                </Card></li>
-              );
-            })}
-          </ul>
-        )}
+        : <div key={view} className="fx-pane">{view === 'pessoa'
+          ? <PersonNumbers people={list} entries={entries} institutionId={institution} color={color} month={month} who={who} onWho={(id) => setParam('pessoa', id)}
+              win={win} onWin={setWin} onEdit={setEditing} onDelete={del} acronyms={acronyms} />
+          : <TeamNumbers people={list} entries={entries} institutionId={institution} color={color} month={month} onWho={openPerson} onDelete={del} acronyms={acronyms} />}</div>}
       <MetricDialog open={!!creating || !!editing} entry={editing} defaults={creating ?? undefined} onOpenChange={(o) => { if (!o) { setCreating(null); setEditing(null); } }} />
       {confirmNode}
     </div>
   );
-}
-
-function Cell({ label, value, extra }: { label: string; value: string; extra?: React.ReactNode }) {
-  return <div className="min-w-0"><dt className="text-xs text-muted">{label}</dt><dd className="font-semibold tabular-nums [overflow-wrap:anywhere]">{value}{extra}</dd></div>;
 }

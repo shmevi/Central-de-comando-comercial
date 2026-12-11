@@ -23,7 +23,7 @@ import { cn } from '@/lib/utils';
 
 type Sort = 'nome' | 'matriculas' | 'conversao' | 'ligacoes';
 const SORTS: { value: Sort; label: string }[] = [
-  { value: 'nome', label: 'Nome (A–Z)' }, { value: 'matriculas', label: 'Mais matrículas' },
+  { value: 'nome', label: 'Nome (A–Z)' }, { value: 'matriculas', label: 'Mais vendas' },
   { value: 'conversao', label: 'Maior conversão' }, { value: 'ligacoes', label: 'Mais ligações' },
 ];
 const FB_LABEL: Record<FeedbackState, string> = {
@@ -106,7 +106,7 @@ export function PeopleTab({ people, restricted, onFeedback, onEdit, onUnlock }: 
                 <span className="flex items-center gap-1.5 truncate font-semibold">{i === 0 && <Trophy size={14} className="shrink-0 text-gold" aria-hidden />}{r.name}</span>
                 <span className="block truncate text-xs text-muted">{i === 0 ? `Destaque de ${monthName(rankMonth)}` : monthName(rankMonth).replace(/^./, (c) => c.toUpperCase())} · conv. {fmtPct(conv)}</span>
               </span>
-              <span className="text-right"><span className="block font-display text-2xl leading-none tabular-nums">{enrollments}</span><span className="text-[11px] text-muted">matrículas</span></span>
+              <span className="text-right"><span className="block font-display text-2xl leading-none tabular-nums">{enrollments}</span><span className="text-[11px] text-muted">vendas</span></span>
             </button>
           ))}
         </section>
@@ -222,9 +222,9 @@ function MonthNumbers({ pm, current }: { pm: PersonMonth; current: string }) {
       {pm.month !== current && <p className="mb-1.5 text-[11px] text-muted">Números de {monthName(pm.month)} ({monthName(current)} ainda sem lançamento)</p>}
       <dl className="grid grid-cols-2 gap-x-3 gap-y-2 sm:grid-cols-4">
         <div><dt className="text-[11px] text-muted">Leads</dt><dd className="font-bold tabular-nums">{fmtInt(pm.cur.leads)}</dd></div>
-        <div><dt className="text-[11px] text-muted">Matrículas</dt><dd className="font-bold tabular-nums">{fmtInt(pm.cur.enrollments)}<Delta cur={pm.cur.enrollments} prev={pm.prev?.enrollments} /></dd></div>
+        <div><dt className="text-[11px] text-muted">Vendas</dt><dd className="font-bold tabular-nums">{fmtInt(pm.cur.enrollments)}<Delta cur={pm.cur.enrollments} prev={pm.prev?.enrollments} /></dd></div>
         <div><dt className="text-[11px] text-muted">Conversão</dt><dd className="font-bold tabular-nums">{fmtPct(pm.conversion)}</dd></div>
-        <div><dt className="text-[11px] text-muted">Receita</dt><dd className="font-bold tabular-nums">{brlShort(pm.cur.revenue)}</dd></div>
+        <div><dt className="text-[11px] text-muted">Faturamento</dt><dd className="font-bold tabular-nums">{brlShort(pm.cur.revenue)}</dd></div>
       </dl>
     </div>
   );
@@ -255,8 +255,8 @@ function PersonSheet({ row, restricted, today, onClose, onFeedback, onEdit }: {
       </>}>
       <div className="flex flex-wrap gap-1.5">{r.p.institution_ids.map((id) => <InstitutionBadge key={id} id={id} />)}{!r.p.active && <Badge>Inativa</Badge>}</div>
 
-      <section aria-label="Matrículas dos últimos 6 meses" className="mt-6">
-        <h3 className="eyebrow mb-3">Matrículas · últimos 6 meses</h3>
+      <section aria-label="Vendas dos últimos 6 meses" className="mt-6">
+        <h3 className="eyebrow mb-3">Vendas · últimos 6 meses</h3>
         <div className="grid h-32 grid-cols-6 items-end gap-2 pt-5">
           {hist.map(({ m, t }) => (
             <div key={m} className="relative flex h-full flex-col justify-end">
@@ -271,7 +271,7 @@ function PersonSheet({ row, restricted, today, onClose, onFeedback, onEdit }: {
         <div className="mt-1.5 grid grid-cols-6 gap-2 text-center text-[10px] text-muted">
           {hist.map(({ m, t }) => <span key={m}><span className="block">{monthName(m).slice(0, 3)}</span><span className="tabular-nums">{t ? fmtPct(conversion(t)) : '—'}</span></span>)}
         </div>
-        <p className="mt-1 text-[11px] text-muted">Embaixo de cada mês: conversão (matrículas ÷ leads).</p>
+        <p className="mt-1 text-[11px] text-muted">Embaixo de cada mês: conversão (vendas ÷ leads).</p>
       </section>
 
       <section aria-label="Ligações do mês" className="mt-6">

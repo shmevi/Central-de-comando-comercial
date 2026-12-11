@@ -196,38 +196,46 @@ const ok = (c, m) => { console.log(`${c ? '✔' : '✘'} ${m}`); if (!c) fails++
     await p.goto(BASE + '/equipes'); await p.getByRole('button', { name: 'Pessoa', exact: true }).first().click();
     await p.fill('role=dialog >> label:has-text("Nome") >> xpath=following-sibling::input', NOME);
     await p.click('role=dialog >> label:has-text("CPPEM")'); await p.click('role=dialog >> button:has-text("Salvar")'); await p.waitForTimeout(300);
-    await p.goto(BASE + '/equipes?aba=numeros'); await p.waitForSelector('text=Lançar');
+    await p.goto(BASE + '/equipes?aba=numeros&visao=time'); await p.waitForSelector('text=Salvar tudo');
     await p.getByRole('combobox', { name: /^Instituição/ }).first().selectOption({ label: 'CPPEM' }); await p.waitForTimeout(200);
-    const card = p.locator(`li:has-text("${NOME}")`);
+    const row = p.locator(`tr:has-text("${NOME}")`);
+    const cell = (label) => row.getByRole('textbox', { name: new RegExp(`^${label} de ${NOME} em`) });
     const field = (label) => p.locator(`role=dialog >> label:text-is("${label}") >> xpath=following-sibling::input`);
-    await card.getByRole('button', { name: /^Lançar / }).click();
-    await field('Leads').fill('40'); await field('Matrículas').fill('10'); await p.locator('role=dialog >> label:has-text("Valor (R$)") >> xpath=following-sibling::input').fill('12.000,00');
-    ok(await p.locator('role=dialog >> text=25,0%').count() === 1 && await p.locator('role=dialog >> text=R$ 1.200,00').count() === 1, 'prévia calcula conversão e ticket no lançamento');
-    await p.click('role=dialog >> button:has-text("Salvar")'); await p.waitForTimeout(300);
-    ok(await card.locator('text=25,0%').count() === 1 && await card.locator('text=R$ 1.200,00').count() === 1, 'Números: conversão (25,0%) e ticket (R$ 1.200,00) calculados');
+    ok(await row.locator('text=Falta lançar').count() === 1, 'Números (time): quem não lançou aparece como "Falta lançar"');
+    await cell('Leads').fill('40'); await cell('Vendas').fill('10'); await cell('Faturamento').fill('12.000,00');
+    ok(await row.locator('text=25,0%').count() === 1 && await row.locator('text=R$ 1.200,00').count() === 1 && await row.locator('text=Não salvo').count() === 1, 'tabela calcula conversão e ticket enquanto digita');
+    await p.click('button:has-text("Salvar tudo")'); await p.waitForTimeout(400);
+    ok(await row.locator('text=Lançado').count() === 1, 'Salvar tudo grava a linha');
     const stored = await p.evaluate(() => JSON.parse(localStorage.getItem('ccc:v1:person_metrics') || '[]').filter((m) => !m.is_demo));
-    ok(stored.length === 1 && stored[0].leads === 40 && stored[0].enrollments === 10 && stored[0].revenue === 12000 && /-01$/.test(stored[0].month) && !('conversion' in stored[0]) && !('ticket' in stored[0]), 'só leads, matrículas e valor são gravados (conversão/ticket nunca)');
-    // editar (com aviso de matrículas > leads, sem bloquear) e conferir
-    await card.getByRole('button', { name: `Editar lançamento de ${NOME}` }).click();
-    await field('Matrículas').fill('50');
-    ok(await p.locator('role=dialog >> text=Matrículas acima dos leads').count() === 1, 'matrículas > leads: só sinaliza');
-    await field('Matrículas').fill('12'); await p.click('role=dialog >> button:has-text("Salvar")'); await p.waitForTimeout(300);
-    ok(await card.locator('text=30,0%').count() === 1 && await card.locator('text=R$ 1.000,00').count() === 1, 'editar recalcula (30,0% · R$ 1.000,00)');
-    // duplicata recusada
-    await p.locator('button:has-text("Lançar")').first().click();
+    ok(stored.length === 1 && stored[0].leads === 40 && stored[0].enrollments === 10 && stored[0].revenue === 12000 && /-01$/.test(stored[0].month) && !('conversion' in stored[0]) && !('ticket' in stored[0]), 'só leads, vendas e faturamento são gravados (conversão/ticket nunca)');
+    // editar na tabela (com aviso de vendas > leads, sem bloquear)
+    await cell('Vendas').fill('50');
+    ok(await row.locator('[aria-label="Vendas acima dos leads"]').count() === 1, 'vendas > leads: só sinaliza');
+    await cell('Vendas').fill('12'); await p.click('button:has-text("Salvar tudo")'); await p.waitForTimeout(400);
+    ok(await row.locator('text=30,0%').count() === 1 && await row.locator('text=R$ 1.000,00').count() === 1, 'editar recalcula (30,0% · R$ 1.000,00)');
+    // duplicata recusada (lançar pela janela)
+    await p.getByRole('button', { name: 'Lançar', exact: true }).click();
     await p.locator('role=dialog >> select').first().selectOption({ label: NOME });
-    await field('Leads').fill('1'); await field('Matrículas').fill('1'); await p.click('role=dialog >> button:has-text("Salvar")');
+    await field('Leads').fill('1'); await field('Vendas').fill('1'); await p.click('role=dialog >> button:has-text("Salvar")');
     ok(await p.locator('role=dialog >> text=Já existe lançamento').count() === 1, 'lançamento duplicado (pessoa × instituição × mês) é recusado');
     await p.keyboard.press('Escape');
     // excluir com confirmação → mês fica vazio (sem zero)
-    await card.getByRole('button', { name: `Excluir lançamento de ${NOME}` }).click(); await p.click('role=dialog >> button:has-text("Excluir")'); await p.waitForTimeout(300);
-    ok(await card.locator('text=Sem lançamento').count() === 1 && await card.locator('text=0,0%').count() === 0, 'excluir deixa o mês vazio (sem zero)');
-    await card.getByRole('button', { name: /^Lançar / }).click();
-    await field('Leads').fill('40'); await field('Matrículas').fill('12'); await p.locator('role=dialog >> label:has-text("Valor (R$)") >> xpath=following-sibling::input').fill('12000');
-    await p.click('role=dialog >> button:has-text("Salvar")'); await p.waitForTimeout(300);
+    await row.getByRole('button', { name: `Excluir lançamento de ${NOME}` }).click(); await p.click('role=dialog >> button:has-text("Excluir")'); await p.waitForTimeout(300);
+    ok(await row.locator('text=Falta lançar').count() === 1 && await row.locator('text=0,0%').count() === 0, 'excluir deixa o mês vazio (sem zero)');
+    // visão por pessoa: lançar direto na pessoa, números, médias e gráficos
+    await row.getByRole('button', { name: `Abrir números de ${NOME}` }).click(); await p.waitForTimeout(300);
+    const sec = p.locator(`section[aria-label="Números de ${NOME}"]`);
+    ok(await sec.locator('text=/^Lançar .* de Pessoa$/').count() === 1, 'por pessoa: mês sem lançamento mostra os campos para lançar');
+    await sec.locator('label:text-is("Leads") >> input').fill('40'); await sec.locator('label:text-is("Vendas") >> input').fill('12'); await sec.locator('label:has-text("Faturamento") >> input').fill('12000');
+    await sec.getByRole('button', { name: 'Salvar', exact: true }).click(); await p.waitForTimeout(400);
+    ok(await sec.locator('section[aria-label="Números principais"] >> text="30,0%"').count() === 1 && await sec.locator('section[aria-label="Números principais"] >> text="R$ 1.000,00"').count() === 1, 'por pessoa: faturamento, conversão e ticket em destaque');
+    ok(await sec.getByRole('heading', { name: 'Médias de Pessoa' }).count() === 1 && await sec.locator('th:has-text("12 meses")').count() === 1, 'por pessoa: médias de 3, 6 e 12 meses');
+    await sec.getByRole('radio', { name: '12 meses' }).click(); await p.waitForTimeout(200);
+    ok(await sec.locator('text=Últimos 12 meses').count() === 1 && await sec.locator('text=Média 12 meses').count() >= 1, 'por pessoa: período da média muda para 12 meses');
+    ok(await sec.locator('figure[role="img"]').count() === 4, 'por pessoa: 4 gráficos com descrição acessível');
     // página da pessoa
-    await card.getByRole('link', { name: `Ver números de ${NOME}` }).click(); await p.waitForSelector('text=Mês a mês');
-    ok(await p.locator('section[aria-label^="Números de"] >> text=30,0%').count() === 1 && await p.locator('section[aria-label^="Números de"] >> text=R$ 1.000,00').count() === 1, 'página da pessoa: conversão e ticket do mês');
+    await sec.getByRole('link', { name: `Ver números de ${NOME}` }).click(); await p.waitForURL(/\/equipes\/[^?]+$/); await p.waitForSelector('h2:text-is("Mês a mês")');
+    ok(await p.locator('section[aria-label^="Números de"] >> text="30,0%"').count() === 1 && await p.locator('section[aria-label^="Números de"] >> text="R$ 1.000,00"').count() === 1, 'página da pessoa: conversão e ticket do mês');
     ok(await p.locator('text=sem lançamento').count() >= 6, 'meses sem lançamento aparecem vazios na tabela');
     ok(await p.locator('figure[role="img"]').count() === 2, 'gráficos de conversão e ticket (com descrição acessível)');
     const personUrl = p.url();
@@ -250,12 +258,12 @@ const ok = (c, m) => { console.log(`${c ? '✔' : '✘'} ${m}`); if (!c) fails++
     ok(await pc.locator('dd:has-text("30,0%")').count() === 1 && await pc.locator('dd:has-text("12")').count() >= 1, 'pessoas: números do mês no cartão (matrículas e conversão)');
     ok(await pc.locator('text=/Feedback em aberto|Em acompanhamento|Plano concluído/').count() === 1, 'pessoas: situação do feedback no cartão');
     ok(await p.locator(`section[aria-label^="Ranking"] >> text=${NOME}`).count() === 1, 'pessoas: ranking do mês');
-    await p.click(`button[aria-label="Abrir ficha de ${NOME}"]`); await p.waitForSelector('role=dialog >> text=Matrículas · últimos 6 meses');
+    await p.click(`button[aria-label="Abrir ficha de ${NOME}"]`); await p.waitForSelector('role=dialog >> text=Vendas · últimos 6 meses');
     ok(await p.locator('role=dialog >> section[aria-label="Feedbacks"] >> li').count() === 1, 'pessoas: ficha lateral com histórico e feedbacks');
     await p.keyboard.press('Escape');
     // mudar o lançamento depois NÃO altera o feedback (congelado)
-    await p.goto(BASE + '/equipes?aba=numeros'); await p.getByRole('combobox', { name: /^Instituição/ }).first().selectOption({ label: 'CPPEM' });
-    await card.getByRole('button', { name: `Editar lançamento de ${NOME}` }).click(); await field('Matrículas').fill('20'); await p.click('role=dialog >> button:has-text("Salvar")'); await p.waitForTimeout(300);
+    await p.goto(BASE + '/equipes?aba=numeros&visao=time'); await p.getByRole('combobox', { name: /^Instituição/ }).first().selectOption({ label: 'CPPEM' });
+    await cell('Vendas').fill('20'); await p.click('button:has-text("Salvar tudo")'); await p.waitForTimeout(400);
     await p.goto(BASE + '/equipes?aba=feedbacks'); await p.waitForTimeout(300);
     const enter2 = p.locator('button:has-text("Entrar mesmo assim")'); if (await enter2.count()) { await enter2.click(); await p.waitForTimeout(200); }
     ok(await fbCard.locator('text=/30,0%/').count() === 1 && await fbCard.locator('text=/50,0%/').count() === 0, 'números do feedback ficam congelados');

@@ -20,7 +20,7 @@ const toDraft = (m: Partial<PersonMetric>): Draft => ({
 const intOf = (s: string) => (/^\d{1,9}$/.test(s.trim()) ? Number(s.trim()) : NaN);
 
 /**
- * Lançamento do mês (pessoa × instituição): só leads, matrículas e valor são digitados.
+ * Lançamento do mês (pessoa × instituição): só leads, vendas e faturamento são digitados.
  * Conversão e ticket aparecem calculados (prévia) e nunca são gravados.
  */
 export function MetricDialog({ open, onOpenChange, entry, defaults }: {
@@ -50,7 +50,7 @@ export function MetricDialog({ open, onOpenChange, entry, defaults }: {
     else if (d.month > curMonth) e.month = 'Não é possível lançar um mês futuro.';
     if (!Number.isFinite(leads)) e.leads = 'Use um número inteiro igual ou maior que zero.';
     if (!Number.isFinite(enr)) e.enrollments = 'Use um número inteiro igual ou maior que zero.';
-    if (rev != null && !Number.isFinite(rev)) e.revenue = 'Valor inválido. Ex.: 12.500,00 (ou deixe vazio).';
+    if (rev != null && !Number.isFinite(rev)) e.revenue = 'Faturamento inválido. Ex.: 12.500,00 (ou deixe vazio).';
     const month = `${d.month}-01`;
     const dup = metrics.items.find((m) => m.person_id === d.person_id && m.institution_id === d.institution_id && m.month === month && m.id !== entry?.id);
     if (!e.month && dup) e.month = 'Já existe lançamento desta pessoa nesta instituição e mês. Edite o existente.';
@@ -64,7 +64,7 @@ export function MetricDialog({ open, onOpenChange, entry, defaults }: {
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange} title={entry ? 'Editar lançamento' : 'Lançar mês'}
-      description="Digite só leads, matrículas e valor. Conversão e ticket médio são calculados."
+      description="Digite só leads, vendas e faturamento. Conversão e ticket médio são calculados."
       footer={<><Button variant="ghost" onClick={() => onOpenChange(false)}>Cancelar</Button><Button onClick={save}>Salvar</Button></>}>
       <div className="grid gap-4 sm:grid-cols-2">
         <SelectField label="Pessoa" required value={d.person_id} onChange={(e) => set('person_id', e.target.value)} error={err.person} options={peopleOptions} placeholder="Selecione…" />
@@ -73,8 +73,8 @@ export function MetricDialog({ open, onOpenChange, entry, defaults }: {
         <TextField label="Mês" type="month" required max={curMonth} value={d.month} onChange={(e) => set('month', e.target.value)} error={err.month} />
         <span className="hidden sm:block" />
         <TextField label="Leads" required type="number" inputMode="numeric" min={0} step={1} value={d.leads} onChange={(e) => set('leads', e.target.value)} error={err.leads} />
-        <TextField label="Matrículas" required type="number" inputMode="numeric" min={0} step={1} value={d.enrollments} onChange={(e) => set('enrollments', e.target.value)} error={err.enrollments} />
-        <TextField className="sm:col-span-2" label="Valor (R$)" inputMode="decimal" placeholder="Opcional — ex.: 12.500,00" value={d.revenue} onChange={(e) => set('revenue', e.target.value)} error={err.revenue}
+        <TextField label="Vendas" required type="number" inputMode="numeric" min={0} step={1} value={d.enrollments} onChange={(e) => set('enrollments', e.target.value)} error={err.enrollments} />
+        <TextField className="sm:col-span-2" label="Faturamento (R$)" inputMode="decimal" placeholder="Opcional — ex.: 12.500,00" value={d.revenue} onChange={(e) => set('revenue', e.target.value)} error={err.revenue}
           hint="Total vendido no mês. Sem valor, o ticket médio fica “—”." />
         <TextArea className="sm:col-span-2" label="Observações" rows={2} value={d.notes} onChange={(e) => set('notes', e.target.value)} />
       </div>
@@ -83,7 +83,7 @@ export function MetricDialog({ open, onOpenChange, entry, defaults }: {
         <div><div className="label">Ticket médio (calculado)</div><div className="text-lg font-semibold tabular-nums">{fmtBRL(ticket(preview))}</div></div>
         {overflow(preview) && (
           <p role="status" className="col-span-2 flex items-start gap-2 text-xs text-muted"><AlertTriangle size={14} className="mt-0.5 shrink-0" aria-hidden />
-            Matrículas acima dos leads. Confira os números — o lançamento pode ser salvo assim mesmo.</p>
+            Vendas acima dos leads. Confira os números — o lançamento pode ser salvo assim mesmo.</p>
         )}
       </div>
     </Dialog>

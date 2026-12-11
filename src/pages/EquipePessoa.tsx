@@ -64,7 +64,7 @@ export default function EquipePessoa() {
 
         <section aria-label={`Números de ${fmtMonth(month)}`} className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <StatCard label="Leads" value={cur ? fmtInt(cur.leads) : '—'} empty={!cur} />
-          <StatCard label="Matrículas" value={cur ? fmtInt(cur.enrollments) : '—'} empty={!cur} extra={overflow(cur) ? <OverflowMark /> : null} />
+          <StatCard label="Vendas" value={cur ? fmtInt(cur.enrollments) : '—'} empty={!cur} extra={overflow(cur) ? <OverflowMark /> : null} />
           <StatCard label="Conversão" value={fmtPct(conversion(cur))} empty={!cur}
             lines={[`vs ${fmtMonth(prevMonth)}: ${fmtPp(v.conversionPp)}`, `Média 3 meses: ${fmtPct(avg.conversion)}${avg.months && avg.months < 3 ? ` (${avg.months} de 3 meses)` : ''}`, ...(team ? [`Média da equipe: ${fmtPct(team.conversion)} (${team.people} pessoas)`] : [])]} />
           <StatCard label="Ticket médio" value={fmtBRL(ticket(cur))} empty={!cur}
