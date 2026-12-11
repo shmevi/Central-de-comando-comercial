@@ -11,6 +11,7 @@ export const PAGE_LOADERS = {
   '/rotina': () => import('@/pages/Rotina'),
   '/agenda': () => import('@/pages/Agenda'),
   '/disparos': () => import('@/pages/Disparos'),
+  '/whatsapp': () => import('@/pages/WhatsApp'),
   '/arquivos': () => import('@/pages/Arquivos'),
   '/equipes': () => import('@/pages/Equipes'),
   '/equipes/:personId': () => import('@/pages/EquipePessoa'),

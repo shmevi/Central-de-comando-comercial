@@ -19,6 +19,7 @@ const db = {}; const calls = []; const storage = new Map(); const fnCalls = [];
 const NP = { person: 'e2e00000000000000000000000000001', tasks: 'e2e0db00000000000000000000000001', krs: 'e2e0db00000000000000000000000002', objs: 'e2e0db00000000000000000000000003' };
 const EDIT = '2026-11-07T12:00:00.000Z';
 const krStatus = {};
+const wa = { state: 'missing', sent: [] }; const waCalls = [];
 function notionRead() {
   const people = { type: 'people', ids: [NP.person] };
   const task = (id, title, status, group, prio, due) => ({ id, last_edited_time: EDIT, parent_data_source_id: NP.tasks, archived: false, properties: {
@@ -66,6 +67,21 @@ async function handle(route) {
     if (!path.startsWith(uidS + '/')) return json(400, { statusCode: '403', error: 'Unauthorized', message: 'new row violates row-level security policy' });
     if (method === 'POST' || method === 'PUT') { storage.set(key(path), req.postDataBuffer()); return json(200, { Key: `${bucket}/${path}` }); }
     if (method === 'GET') { const buf = storage.get(key(path)); return buf ? route.fulfill({ status: 200, contentType: bucket === 'branding' ? 'image/png' : 'application/octet-stream', body: buf }) : json(400, { statusCode: '404', error: 'not_found', message: 'Object not found' }); }
+  }
+  // Edge Function whatsapp simulada: só a primeira conta está liberada; começa sem instância → QR → conectado.
+  if (url.pathname === '/functions/v1/whatsapp') {
+    const uidW = userFromAuth(req.headers()['authorization'] || '');
+    const body = JSON.parse(req.postData() || '{}');
+    waCalls.push(body.op);
+    if (uidW !== USERS['coord@cppem.com.br'].id) return json(403, { code: 'no_access', error: 'Esta conta não está liberada para o WhatsApp.' });
+    const jid = '5581977776666@s.whatsapp.net';
+    if (body.op === 'status') return json(200, wa.state === 'open' ? { state: 'open', number: '5581900001111', name: 'Comercial' } : { state: wa.state });
+    if (body.op === 'connect') { wa.state = 'connecting'; setTimeout(() => { wa.state = 'open'; }, 1500); return json(200, { state: 'connecting', qr: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=' }); }
+    if (body.op === 'chats') return json(200, { chats: [{ jid, name: 'Lead Supabase', phone: '5581977776666', isGroup: false, unread: 1, lastAt: Date.now() - 60000, lastText: 'Oi, quero saber da pós', lastFromMe: false, lastType: 'text' }] });
+    if (body.op === 'messages') return json(200, { page: 1, pages: 1, messages: [{ id: 'W1', jid, fromMe: false, at: Date.now() - 60000, type: 'text', text: 'Oi, quero saber da pós', status: null, hasMedia: false }, ...wa.sent] });
+    if (body.op === 'read') return json(200, { ok: true });
+    if (body.op === 'send') { const m = { id: `S${wa.sent.length}`, jid: body.jid, fromMe: true, at: Date.now(), type: 'text', text: body.text, status: 'sent', hasMedia: false }; wa.sent.push(m); return json(200, { message: m }); }
+    return json(400, { code: 'bad_request', error: 'Operação desconhecida.' });
   }
   // Edge Function notion-sync simulada (modo "read"): só para quem tem vínculo; páginas fictícias de e2e.
   if (url.pathname === '/functions/v1/notion-sync') {
@@ -117,7 +133,7 @@ async function handle(route) {
   await ctx.route(`${SB}/**`, handle);
   const p = await ctx.newPage();
   const errors = []; p.on('pageerror', (e) => errors.push(e.message));
-  p.on('console', (m) => { if (m.type() === 'error' && !/400|Failed to load resource/.test(m.text())) errors.push(m.text()); });
+  p.on('console', (m) => { if (m.type() === 'error' && !/400|Failed to load resource|WebSocket/.test(m.text())) errors.push(m.text()); });
 
   await p.goto(BASE); await p.waitForSelector('text=Entre para continuar');
   ok(await p.locator('text=Criar conta').count() === 0, 'cadastro público escondido (VITE_ALLOW_SIGNUP vazio)');
@@ -201,6 +217,16 @@ async function handle(route) {
   await p.click('role=dialog >> button:has-text("Salvar")'); await p.waitForTimeout(500);
   const fb = (db.feedbacks || []).find((f) => f.positives === 'Feedback com números');
   ok(!!fb && fb.metrics_snapshot?.months?.length === 1 && fb.metrics_snapshot.months[0].leads === 50 && !('conversion' in fb.metrics_snapshot.months[0]), 'Supabase: feedback salvo com os números congelados (só valores digitados)');
+  // WhatsApp: conectar pelo QR → conversas → enviar (tudo pela Edge Function, nada gravado em tabela)
+  await p.goto(BASE + '/whatsapp'); await p.waitForSelector('text=Conectar o seu WhatsApp');
+  await p.click('button:has-text("Conectar WhatsApp")');
+  ok(await p.locator('img[alt="QR code para conectar o WhatsApp"]').waitFor({ timeout: 5000 }).then(() => true, () => false), 'Supabase: WhatsApp mostra o QR code');
+  ok(await p.locator('section[aria-label="Conversas"] >> text=Lead Supabase').waitFor({ timeout: 10000 }).then(() => true, () => false), 'Supabase: depois de ler o QR, aparecem as conversas');
+  ok(await p.locator('text=Conectado · +55 81 90000-1111').count() === 1, 'Supabase: mostra o número conectado');
+  await p.click('button[aria-label^="Lead Supabase"]'); await p.waitForSelector('text=Oi, quero saber da pós >> nth=1');
+  await p.fill('#wa-texto', 'Olá! Te mando a grade.'); await p.keyboard.press('Enter');
+  ok(await p.locator('[role="log"] >> text=Olá! Te mando a grade.').waitFor({ timeout: 5000 }).then(() => true, () => false) && wa.sent.length === 1, 'Supabase: mensagem enviada pela função');
+  ok(waCalls.includes('read') && !Object.keys(db).some((t) => /wa_|whats/.test(t)), 'Supabase: marca como lida e não grava mensagens em tabela');
   await p.goto(BASE + '/'); await p.waitForSelector('#quick-note');
 
   // sessão persiste entre recargas; sair volta para o login
@@ -216,6 +242,8 @@ async function handle(route) {
   ok(await p.locator('aside img[alt="Logo da Central"]').count() === 0, 'segundo usuário não herda a logo do primeiro');
   await p.goto(BASE + '/relatorios'); await p.waitForSelector('text=Rotina concluída');
   ok(await p.locator('text=Conquista no Supabase').count() === 0, 'segundo usuário não vê conquistas do primeiro');
+  await p.goto(BASE + '/whatsapp');
+  ok(await p.locator('text=não está liberada para o WhatsApp').waitFor({ timeout: 5000 }).then(() => true, () => false), 'segundo usuário (sem liberação) não vê o WhatsApp');
 
   // link de recuperação de senha do e-mail → tela "Defina sua senha" → app
   await p.click('button:has-text("Sair")'); await p.waitForSelector('text=Entre para continuar');

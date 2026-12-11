@@ -76,6 +76,8 @@ Nenhum projeto Supabase foi criado ou conectado por este repositório. Siga na o
      `dispatch_budgets` orçamento e custo por lead da API por BU × mês) e Arquivos (`files` + bucket privado **arquivos**
      do Storage, 50 MB por arquivo, pasta por usuário), com RLS. Só adiciona; pode ser reaplicada.
      Para conferir depois de rodar: `supabase/conferir_0010.sql` no SQL Editor — todas as linhas devem vir **OK**.
+   - `0011_whatsapp.sql` — WhatsApp na Central: `whatsapp_access` (quem pode usar) e `wa_signals` (avisos de mensagem
+     nova, sem texto, via Realtime). Só adiciona; pode ser reaplicada. Servidor e Edge Function: veja `docs/WHATSAPP.md`.
 3. **Fechar o cadastro público** — **Authentication → Sign In / Providers** → desligue **Allow new users to sign up**.
    Deixe **Email** ligado e **Confirm email** ligado.
 4. **Criar o seu usuário** — **Authentication → Users → Add user → Create new user**: e-mail, senha forte e marque
@@ -147,7 +149,7 @@ src/
   integrations/   Notion: contrato do adaptador, adaptador de demonstração, sincronização
   lib/            datas/fuso, jornada, conflitos, OKR, PIN, convite WhatsApp
   pages/          uma tela por módulo
-supabase/         migrations 0001–0010 (esquema, Notion, relatórios/logo, vínculo Notion, atribuição, números da equipe, dias sem rotina, ligações, disparos e arquivos + RLS e Storage), Edge Function notion-sync e testes de RLS
+supabase/         migrations 0001–0011 (esquema, Notion, relatórios/logo, vínculo Notion, atribuição, números da equipe, dias sem rotina, ligações, disparos e arquivos, WhatsApp + RLS e Storage), Edge Functions notion-sync e whatsapp e testes de RLS
 e2e/              testes no navegador e servidor que imita a hospedagem
 scripts/          gerador de vercel.json / netlify.toml
 docs/             arquitetura, checklist de testes, status funcional

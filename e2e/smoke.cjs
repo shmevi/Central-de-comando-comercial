@@ -1,7 +1,7 @@
 // Teste de fumaça E2E: node e2e/smoke.cjs [baseURL]  (requer `npm run dev` ativo)
 const { chromium } = require('playwright');
 const BASE = process.argv[2] || 'http://localhost:5173';
-const ROUTES = ['/', '/rotina', '/agenda', '/disparos', '/disparos?aba=rotina', '/disparos?aba=orcamento', '/disparos?aba=graficos', '/arquivos', '/equipes', '/equipes?aba=numeros', '/equipes?aba=ligacoes', '/treinamentos', '/reunioes', '/projetos', '/relatorios', '/configuracoes'];
+const ROUTES = ['/', '/rotina', '/agenda', '/disparos', '/disparos?aba=rotina', '/disparos?aba=orcamento', '/disparos?aba=graficos', '/whatsapp', '/arquivos', '/equipes', '/equipes?aba=numeros', '/equipes?aba=ligacoes', '/treinamentos', '/reunioes', '/projetos', '/relatorios', '/configuracoes'];
 let fails = 0;
 const recifeToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Recife' }).format(new Date());
 const isoMinusDays = (iso, n) => { const d = new Date(`${iso}T12:00:00Z`); d.setUTCDate(d.getUTCDate() - n); return d.toISOString().slice(0, 10); };
@@ -188,6 +188,37 @@ const ok = (c, m) => { console.log(`${c ? '✔' : '✘'} ${m}`); if (!c) fails++
     await p.click('button[aria-label="Excluir leads dezembro.csv"]'); await p.click('role=dialog >> button:has-text("Excluir")');
     await p.waitForSelector('text=Nenhum arquivo');
     ok(await p.evaluate(() => JSON.parse(localStorage.getItem('ccc:v1:files') || '[]').length) === 0, 'excluir apaga o arquivo');
+  }
+
+  // WhatsApp (modo local = demonstração): lista → abrir → enviar texto e arquivo → resposta rápida → nova conversa
+  {
+    await p.goto(BASE + '/whatsapp'); await p.waitForSelector('section[aria-label="Conversas"] >> text=Marina Lopes');
+    ok(await p.locator('text=Demonstração').count() >= 1, 'WhatsApp: modo local avisa que são conversas de exemplo');
+    await p.getByRole('radio', { name: /Não lidas/ }).click();
+    ok(await p.locator('section[aria-label="Conversas"] li button').count() === 2, 'WhatsApp: filtro "Não lidas"');
+    await p.getByRole('radio', { name: /Todas/ }).click();
+    await p.click('button[aria-label^="Marina Lopes"]');
+    const conv = p.locator('section[aria-label="Conversa com Marina Lopes"]');
+    await conv.locator('text=Qual o valor da mensalidade?').waitFor();
+    ok(new URL(p.url()).searchParams.get('c') === '5581991234001@s.whatsapp.net', 'WhatsApp: conversa aberta fica no endereço (?c=)');
+    ok(await p.locator('button[aria-label="Marina Lopes"]').count() === 1, 'WhatsApp: abrir marca como lida (some o contador)');
+    await p.fill('#wa-texto', 'Mensalidade *R$ 489*'); await p.keyboard.press('Enter');
+    await conv.locator('[role="log"] strong:text-is("R$ 489")').waitFor();
+    ok(await p.locator('#wa-texto').inputValue() === '', 'WhatsApp: Enter envia e limpa o campo (negrito do WhatsApp aparece)');
+    ok(await p.locator('button[aria-label^="Marina Lopes"] >> text=Você: Mensalidade R$ 489').count() === 1, 'WhatsApp: lista mostra a última mensagem enviada');
+    await conv.locator('input[type="file"]').setInputFiles({ name: 'proposta.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 teste') });
+    await p.click('button[aria-label="Enviar"]');
+    await conv.locator('[role="log"] >> text=proposta.pdf').waitFor();
+    ok(true, 'WhatsApp: envia arquivo');
+    await p.fill('#wa-texto', 'Posso te ligar agora?');
+    await p.click('button[aria-label="Respostas rápidas"]'); await p.click('button:has-text("Salvar o texto atual")');
+    await p.fill('#wa-texto', '');
+    await p.click('button[aria-label="Respostas rápidas"]'); await p.click('button:has-text("Posso te ligar agora?")');
+    ok(await p.locator('#wa-texto').inputValue() === 'Posso te ligar agora?', 'WhatsApp: resposta rápida salva e reutilizada');
+    await p.click('button[aria-label="Nova conversa"]');
+    await p.locator('role=dialog >> input').fill('81 97777-1234'); await p.click('role=dialog >> button:has-text("Abrir conversa")');
+    await p.locator('section[aria-label="Conversa com +55 81 97777-1234"]').waitFor();
+    ok(true, 'WhatsApp: nova conversa pelo número abre a conversa');
   }
 
   // Feedback em números: lançar mês → conversão e ticket calculados → editar/excluir → página da pessoa → feedback com painel congelado

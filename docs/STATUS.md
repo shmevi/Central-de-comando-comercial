@@ -43,6 +43,11 @@
 - **Feedback em números** (Equipes): lançamento mensal de leads, matrículas e valor por pessoa × instituição; conversão e
   ticket médio calculados (nunca gravados); página da pessoa com variação, média de 3 meses, média da equipe, gráficos e
   tabela; painel no feedback com os números congelados ao salvar. Tabela `person_metrics` (migration 0007).
+- **WhatsApp** (menu Dia a dia): conversas do número conectado por QR code (Evolution API), como no WhatsApp Web — lista
+  com busca e filtros (não lidas, grupos), enviar texto e arquivos (até 8 MB), fotos, áudios, vídeos e documentos,
+  formatação do WhatsApp, respostas rápidas, nova conversa por número ou pela equipe, atualização na hora (webhook →
+  `wa_signals` → Realtime). Mensagens não ficam no banco da Central. Edge Function `whatsapp`, migration 0011. Servidor
+  e configuração: `docs/WHATSAPP.md`. Modo local: conversas de exemplo.
 - **Equipes › Números** — duas visões. *Por pessoa* (padrão): lista com mini-gráfico; faturamento, conversão e ticket em
   destaque com comparação ao mês anterior, à média de 3/6/12 meses (escolhida pelo usuário) e ao time; tabela de médias
   3/6/12 meses; leitura do mês; gráficos de faturamento, conversão, ticket e vendas; posição no time; histórico mês a mês;
