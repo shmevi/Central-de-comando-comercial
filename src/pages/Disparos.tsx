@@ -19,16 +19,18 @@ import { fmtBRL, fmtInt, fmtPct } from '@/lib/metrics';
 import { addDays, fmtDate, fmtLongDate, isWeekend, MONTHS, shiftMonth, todayISO, WEEKDAYS } from '@/lib/time';
 import { download, toCSV } from '@/features/reports/build';
 import { cn } from '@/lib/utils';
+import { ChartsTab } from '@/features/dispatch/ChartsTab';
 
 /**
  * Disparos por BU (instituição):
  * - Dia: a rotina de disparos prevista para a data (seg–sex) + registro de quantos leads foram disparados.
  * - Rotina: o plano fixo de segunda a sexta, por BU.
  * - Orçamento: orçamento do mês e custo por lead da API por BU; gasto calculado (leads × custo), saldo e histórico.
+ * - Gráficos: gasto acumulado × orçamento (com projeção), leads por dia, gasto por BU e últimos 6 meses.
  * Canal API = com custo por lead. Canal Evolution = sem custo. O gasto nunca é gravado: sai sempre dos registros.
  */
 
-const TABS = [{ value: 'dia', label: 'Dia' }, { value: 'rotina', label: 'Rotina' }, { value: 'orcamento', label: 'Orçamento' }] as const;
+const TABS = [{ value: 'dia', label: 'Dia' }, { value: 'rotina', label: 'Rotina' }, { value: 'orcamento', label: 'Orçamento' }, { value: 'graficos', label: 'Gráficos' }] as const;
 type Tab = (typeof TABS)[number]['value'];
 const isTab = (v: string | null): v is Tab => TABS.some((t) => t.value === v);
 const monthLabel = (m: string) => `${MONTHS[Number(m.slice(5, 7)) - 1]} de ${m.slice(0, 4)}`;
@@ -74,6 +76,7 @@ export default function Disparos() {
         : scoped.length === 0 ? <EmptyState title="Nenhuma BU no filtro" description="Escolha uma instituição no topo (ou “Todas”) para ver os disparos." />
         : tab === 'dia' ? <DayTab scoped={scoped} />
         : tab === 'rotina' ? <RoutineTab scoped={scoped} />
+        : tab === 'graficos' ? <ChartsTab scoped={scoped} />
         : <BudgetTab scoped={scoped} />}
     </div>
   );

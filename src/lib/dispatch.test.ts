@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { budgetFor, costOf, costPerLeadFor, monthSummary, parseLeads, parseMoney, plansFor } from './dispatch';
+import { budgetFor, costOf, costPerLeadFor, dailySeries, monthlySeries, monthSummary, parseLeads, parseMoney, plansFor, projectMonth } from './dispatch';
 import type { DispatchPlan } from '@/domain/types';
 
 const d = (p: Partial<{ institution_id: string; date: string; channel: 'api' | 'evolution'; leads: number; unit_cost: number }>) =>
@@ -53,5 +53,36 @@ describe('rotina e entradas', () => {
   it('leads e valores digitados', () => {
     expect(parseLeads('1.200')).toBe(1200); expect(parseLeads('')).toBeNull(); expect(parseLeads('-3')).toBeNaN(); expect(parseLeads('1,5')).toBeNaN();
     expect(parseMoney('0,035')).toBe(0.035); expect(parseMoney('R$ 1.500,00')).toBe(1500); expect(parseMoney('0.35')).toBe(0.35); expect(parseMoney('abc')).toBeNaN(); expect(parseMoney('')).toBeNull();
+  });
+});
+
+describe('séries dos gráficos', () => {
+  // dez/2026: dia 1 é terça; 23 dias úteis no mês.
+  const ds = [
+    d({ date: '2026-12-01', leads: 1000 }),                       // R$ 350
+    d({ date: '2026-12-01', channel: 'evolution', leads: 300, unit_cost: 0 }),
+    d({ date: '2026-12-02', leads: 400 }),                        // R$ 140
+    d({ date: '2026-12-02', institution_id: 'outra', leads: 999 }),
+  ];
+  it('dia a dia: leads por canal, gasto e acumulado que para em hoje', () => {
+    const s = dailySeries(ds, ['u'], '2026-12-01', '2026-12-03');
+    expect(s).toHaveLength(31);
+    expect(s[0]).toMatchObject({ day: 1, workday: true, api: 1000, evolution: 300, spent: 350, cumulative: 350 });
+    expect(s[1]).toMatchObject({ api: 400, spent: 140, cumulative: 490 });
+    expect(s[2].cumulative).toBe(490);
+    expect(s[3].cumulative).toBeNull();
+    expect(s[4].workday).toBe(false); // sábado, 5/12
+  });
+  it('projeção: média por dia útil passado × dias úteis do mês', () => {
+    const s = dailySeries(ds, ['u'], '2026-12-01', '2026-12-02');
+    expect(projectMonth(s, '2026-12-02')).toBe(5635); // 490 / 2 × 23
+    expect(projectMonth(s, '2026-11-30')).toBeNull();
+    expect(projectMonth(s, '2027-01-05')).toBe(490);
+  });
+  it('últimos meses: do mais antigo ao atual, sem orçamento = null', () => {
+    const m = monthlySeries(ds, [b({})], ['u'], '2026-12-01', 3);
+    expect(m.map((x) => x.month)).toEqual(['2026-10-01', '2026-11-01', '2026-12-01']);
+    expect(m[2]).toMatchObject({ spent: 490, budget: 1000, leadsApi: 1400, leadsEvolution: 300 });
+    expect(m[0]).toMatchObject({ spent: 0, budget: null });
   });
 });

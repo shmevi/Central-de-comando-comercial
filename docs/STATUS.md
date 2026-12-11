@@ -9,6 +9,8 @@
 - **Disparos** — rotina de disparos de segunda a sexta por BU (canal API ou Evolution), registro diário dos leads
   disparados (pela rotina ou avulso), orçamento e custo por lead da API por BU × mês, gasto calculado
   (leads × custo por lead; Evolution sem custo), saldo, % usado, alerta a partir de 80% e CSV do mês.
+  Aba **Gráficos**: gasto acumulado × orçamento com projeção do fim do mês, leads por dia (API × Evolution),
+  gasto por BU com marca do orçamento, últimos 6 meses e os números em tabela.
 - **Arquivos** — envio (vários arquivos, arrastar e soltar), busca, download, edição de nome/BU/observação e exclusão.
   No Supabase vão para o bucket privado `arquivos` (até 50 MB); no modo local ficam no navegador (até 1 MB).
 - **Logo personalizada** (Supabase Storage) e **fonte de identidade** (aguarda o arquivo `Capture it`, ver `src/assets/fonts/`).

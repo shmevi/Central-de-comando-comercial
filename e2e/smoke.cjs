@@ -1,7 +1,7 @@
 // Teste de fumaça E2E: node e2e/smoke.cjs [baseURL]  (requer `npm run dev` ativo)
 const { chromium } = require('playwright');
 const BASE = process.argv[2] || 'http://localhost:5173';
-const ROUTES = ['/', '/rotina', '/agenda', '/disparos', '/disparos?aba=rotina', '/disparos?aba=orcamento', '/arquivos', '/equipes', '/equipes?aba=numeros', '/equipes?aba=ligacoes', '/treinamentos', '/reunioes', '/projetos', '/relatorios', '/configuracoes'];
+const ROUTES = ['/', '/rotina', '/agenda', '/disparos', '/disparos?aba=rotina', '/disparos?aba=orcamento', '/disparos?aba=graficos', '/arquivos', '/equipes', '/equipes?aba=numeros', '/equipes?aba=ligacoes', '/treinamentos', '/reunioes', '/projetos', '/relatorios', '/configuracoes'];
 let fails = 0;
 const recifeToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Recife' }).format(new Date());
 const isoMinusDays = (iso, n) => { const d = new Date(`${iso}T12:00:00Z`); d.setUTCDate(d.getUTCDate() - n); return d.toISOString().slice(0, 10); };
@@ -160,6 +160,12 @@ const ok = (c, m) => { console.log(`${c ? '✔' : '✘'} ${m}`); if (!c) fails++
     ok(await cc.locator('dd:text-is("R$ 350,00")').count() === 1 && await cc.locator('dd:text-is("R$ 650,00")').count() === 1 && await cc.locator('text=1.857 leads').count() === 1, 'orçamento: gasto R$ 350,00, saldo R$ 650,00 e 1.857 leads ainda cabem');
     const [dlc] = await Promise.all([p.waitForEvent('download'), p.click('button:has-text("CSV do mês")')]);
     ok(dlc.suggestedFilename().startsWith('disparos-'), 'exporta CSV dos disparos do mês');
+    await p.click('role=radio[name="Gráficos"]'); await p.waitForSelector('text=Gasto acumulado');
+    ok(await p.locator('svg.recharts-surface').count() >= 3, 'gráficos: acumulado, leads por dia e últimos 6 meses desenhados');
+    ok(await p.locator('li:has-text("CPPEM") >> text=R$ 350,00').count() >= 1 && await p.locator('li:has-text("CPPEM") >> text=de R$ 1.000,00').count() >= 1, 'gráficos: gasto por BU com orçamento');
+    await p.click('summary:has-text("Ver os números em tabela")');
+    const tr = p.locator('details tbody tr');
+    ok(await tr.count() === 1 && await tr.locator('td:text-is("1.000")').count() === 1 && await tr.locator('td:text-is("2.000")').count() === 1, 'gráficos: tabela com API e Evolution do dia');
   }
 
   // Arquivos: enviar → aparece → baixar com o nome original → editar BU → excluir; arquivo grande demais recusado (modo local)
