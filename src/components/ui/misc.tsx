@@ -55,11 +55,18 @@ export function EmptyState({ title, description, action, icon }: { title: string
     </div>
   );
 }
-export function Progress({ value, label, className }: { value: number; label: string; className?: string }) {
+/**
+ * Barra de progresso. Com `budget`, a cor acompanha o uso: dourado até 80%, laranja de 80% a 100%
+ * e vermelho pulsando quando passa de 100% (`over`).
+ */
+export function Progress({ value, label, className, budget, over }: { value: number; label: string; className?: string; budget?: boolean; over?: boolean }) {
   const v = Math.max(0, Math.min(100, value));
+  const [w, setW] = React.useState(0);
+  React.useEffect(() => { const id = requestAnimationFrame(() => setW(v)); return () => cancelAnimationFrame(id); }, [v]);
+  const fill = over ? 'fx-over bg-gradient-to-r from-orange to-danger' : budget && v >= 80 ? 'bg-gradient-to-r from-warning to-orange' : 'bg-gold-gradient';
   return (
     <div className={cn('h-2 w-full overflow-hidden rounded-full bg-surface-3', className)} role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(v)}>
-      <div className="h-full rounded-full bg-gold-gradient transition-[width] duration-500" style={{ width: `${v}%` }} />
+      <div className={cn('h-full rounded-full transition-[width] duration-700 ease-out', fill)} style={{ width: `${w}%` }} />
     </div>
   );
 }
@@ -99,13 +106,14 @@ export function FilterBar({ children, className }: { children: React.ReactNode; 
   return <div className={cn('card mb-5 flex flex-col gap-3 p-3 sm:p-4', className)}>{children}</div>;
 }
 /** Indicador numérico (KPI). */
-export function Stat({ label, value, icon, tone = 'neutral', hint }: { label: string; value: React.ReactNode; icon?: React.ReactNode; tone?: 'neutral' | 'gold' | 'danger' | 'orange' | 'success'; hint?: string }) {
+export function Stat({ label, value, icon, tone = 'neutral', hint, children, className, style }: { label: string; value: React.ReactNode; icon?: React.ReactNode; tone?: 'neutral' | 'gold' | 'danger' | 'orange' | 'success'; hint?: string; children?: React.ReactNode; className?: string; style?: React.CSSProperties }) {
   const toneCls = { neutral: 'text-fg', gold: 'text-gold', danger: 'text-danger', orange: 'text-orange', success: 'text-success' }[tone];
   return (
-    <div className="card p-4">
+    <div className={cn('card p-4', className)} style={style}>
       <div className="flex items-center justify-between text-xs font-medium text-muted">{label}<span className={cn('opacity-80', toneCls)} aria-hidden>{icon}</span></div>
-      <div className={cn('mt-2 font-display text-[34px] font-bold leading-none tabular-nums', toneCls)}>{value}</div>
+      <div className={cn('mt-2 whitespace-nowrap font-display text-[clamp(20px,5.6vw,34px)] font-bold leading-none tabular-nums sm:text-[34px]', toneCls)}>{value}</div>
       {hint && <p className="mt-1 text-[11px] text-muted">{hint}</p>}
+      {children}
     </div>
   );
 }

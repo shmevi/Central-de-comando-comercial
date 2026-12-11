@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { dailySeries, monthOf, monthSummary, monthlySeries, projectMonth } from '@/lib/dispatch';
 import { fmtBRL, fmtInt } from '@/lib/metrics';
 import { MONTHS, shiftMonth, todayISO } from '@/lib/time';
+import { CountUp } from '@/components/ui/fx';
 import { cn } from '@/lib/utils';
 
 /**
@@ -99,18 +100,18 @@ export function ChartsTab({ scoped }: { scoped: string[] }) {
       </div>
 
       <section aria-label="Números do mês" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label={isCurrent ? 'Projeção para o fim do mês' : 'Gasto no mês'} tone={over ? 'danger' : 'neutral'}
-          value={projected == null ? '—' : fmtBRL(projected)}
+        <Stat className="fx-rise" style={{ ['--i' as string]: 0 }} label={isCurrent ? 'Projeção para o fim do mês' : 'Gasto no mês'} tone={over ? 'danger' : 'neutral'}
+          value={projected == null ? '—' : <CountUp value={projected} format={fmtBRL} />}
           hint={total.budget == null ? 'Sem orçamento definido' : over ? `Passa do orçamento de ${fmtBRL(total.budget)}` : `Orçamento: ${fmtBRL(total.budget)}`} />
-        <Stat label="Gasto por dia útil" value={perWorkday == null ? '—' : fmtBRL(perWorkday)} hint={`${workdaysPassed} dia(s) útil(eis) até agora`} />
-        <Stat label="Custo médio por lead (API)" value={costPerLead == null ? '—' : fmtBRL(costPerLead)} hint={`${fmtInt(total.leadsApi)} leads pela API`} />
-        <Stat label="Leads por dia útil" value={leadsPerWorkday == null ? '—' : fmtInt(Math.round(leadsPerWorkday))} hint="API + Evolution" />
+        <Stat className="fx-rise" style={{ ['--i' as string]: 1 }} label="Gasto por dia útil" value={perWorkday == null ? '—' : <CountUp value={perWorkday} format={fmtBRL} />} hint={`${workdaysPassed} dia(s) útil(eis) até agora`} />
+        <Stat className="fx-rise" style={{ ['--i' as string]: 2 }} label="Custo médio por lead (API)" value={costPerLead == null ? '—' : fmtBRL(costPerLead)} hint={`${fmtInt(total.leadsApi)} leads pela API`} />
+        <Stat className="fx-rise" style={{ ['--i' as string]: 3 }} label="Leads por dia útil" value={leadsPerWorkday == null ? '—' : <CountUp value={Math.round(leadsPerWorkday)} format={(n) => fmtInt(Math.round(n))} />} hint="API + Evolution" />
       </section>
 
       {!hasData && <p className="text-sm text-muted">Nenhum disparo registrado em {monthLabel(month)}. Os gráficos se preenchem conforme você registra na aba Dia.</p>}
 
       <div className="grid gap-4 xl:grid-cols-2 [&>*]:min-w-0">
-        <Card className="pb-4">
+        <Card className="fx-rise pb-4" style={{ ['--i' as string]: 4 }}>
           <CardHeader title="Gasto acumulado" subtitle={total.budget != null ? `Orçamento do mês: ${fmtBRL(total.budget)}` : 'Sem orçamento definido para o mês'} />
           <Legend items={[{ label: 'Gasto até hoje', color: 'rgb(var(--chart-1))' }, ...(isCurrent && projected != null ? [{ label: 'Projeção no ritmo atual', color: 'rgb(var(--chart-1))', dashed: true }] : []), ...(total.budget != null ? [{ label: 'Orçamento', color: 'rgb(var(--muted))', dashed: true }] : [])]} />
           <div className="h-60 px-2 pt-2">
@@ -130,7 +131,7 @@ export function ChartsTab({ scoped }: { scoped: string[] }) {
           </div>
         </Card>
 
-        <Card className="pb-4">
+        <Card className="fx-rise pb-4" style={{ ['--i' as string]: 5 }}>
           <CardHeader title="Leads disparados por dia" subtitle="Dias úteis do mês" />
           <Legend items={[{ label: 'API', color: 'rgb(var(--chart-1))' }, { label: 'Evolution', color: 'rgb(var(--chart-2))' }]} />
           <div className="h-60 px-2 pt-2">
@@ -148,7 +149,7 @@ export function ChartsTab({ scoped }: { scoped: string[] }) {
           </div>
         </Card>
 
-        <Card className="pb-5">
+        <Card className="fx-rise pb-5" style={{ ['--i' as string]: 6 }}>
           <CardHeader title="Gasto por BU" subtitle="Barra = gasto · risco = orçamento do mês" />
           <ul className="mt-3 space-y-4 px-5">
             {perBu.map(({ id, name, s }) => {
@@ -174,7 +175,7 @@ export function ChartsTab({ scoped }: { scoped: string[] }) {
           </ul>
         </Card>
 
-        <Card className="pb-4">
+        <Card className="fx-rise pb-4" style={{ ['--i' as string]: 7 }}>
           <CardHeader title="Últimos 6 meses" subtitle="Gasto de cada mês com a API" />
           <Legend items={[{ label: 'Gasto', color: 'rgb(var(--chart-1))' }, { label: 'Orçamento', color: 'rgb(var(--muted))', dashed: true }]} />
           <div className="h-60 px-2 pt-2">

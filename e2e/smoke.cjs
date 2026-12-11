@@ -153,6 +153,9 @@ const ok = (c, m) => { console.log(`${c ? '✔' : '✘'} ${m}`); if (!c) fails++
     await p.locator('role=dialog >> select').nth(1).selectOption('evolution');
     await p.fill('role=dialog >> label:has-text("Leads disparados") >> xpath=following-sibling::input', '2000');
     await p.click('role=dialog >> button:has-text("Salvar")'); await p.waitForSelector('text=Disparo registrado.');
+    const cell = await p.locator(`button[data-date="${day}"]`).getAttribute('aria-label');
+    ok(/1\.000 leads pela API e 2\.000 pela Evolution, R\$\s350,00 gastos; 1 de 1 da rotina registrados; 1 avulso/.test(cell || ''), 'calendário: o dia mostra leads por canal, gasto e rotina registrada');
+    await p.click(`button[data-date="${day}"]`); ok(await p.locator(`button[data-date="${day}"][aria-pressed="true"]`).count() === 1, 'calendário: clicar no dia seleciona o dia');
     const ds = await p.evaluate(() => JSON.parse(localStorage.getItem('ccc:v1:dispatches') || '[]'));
     ok(ds.length === 2 && ds.some((d) => d.channel === 'api' && d.unit_cost === 0.35 && d.leads === 1000 && d.plan_id) && ds.some((d) => d.channel === 'evolution' && d.unit_cost === 0 && d.leads === 2000) && ds.every((d) => !('cost' in d)), 'registros gravados (Evolution com custo zero; gasto nunca gravado)');
     await p.click('role=radio[name="Orçamento"]'); await p.waitForSelector('text=Disparos do mês');

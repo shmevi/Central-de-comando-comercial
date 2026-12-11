@@ -15,6 +15,7 @@ import { Button } from '@/components/ui/button';
 import { ErrorBoundary } from '@/components/ui/error-boundary';
 import { GlobalSearch } from '@/features/search/GlobalSearch';
 import { Loading } from '@/components/ui/misc';
+import { useCardGlow } from '@/components/ui/fx';
 
 function Brand() {
   return (
@@ -120,6 +121,7 @@ export function AppShell() {
     document.documentElement.dataset.theme = t;
   }, [settings.theme]);
   React.useEffect(() => { setOpen(false); }, [loc.pathname]);
+  useCardGlow();
 
   return (
     <div className="min-h-dvh lg:grid lg:grid-cols-[264px_1fr]">
@@ -166,7 +168,7 @@ export function AppShell() {
         </header>
         <main id="conteudo" className="mx-auto w-full max-w-7xl flex-1 px-4 pb-28 pt-6 sm:px-6 lg:px-8 lg:pb-12 lg:pt-8">
           <ErrorBoundary resetKey={loc.pathname}>
-            <React.Suspense fallback={<Loading />}><Outlet /></React.Suspense>
+            <React.Suspense fallback={<Loading />}><div key={loc.pathname} className="fx-pane"><Outlet /></div></React.Suspense>
           </ErrorBoundary>
         </main>
         <nav aria-label="Atalhos" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-border/60 bg-surface/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden">

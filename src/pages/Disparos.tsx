@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { AlertTriangle, ChevronLeft, ChevronRight, Coins, FileSpreadsheet, Pencil, Plus, Send, Trash2, Wallet } from 'lucide-react';
+import { AlertTriangle, Check, ChevronLeft, ChevronRight, Coins, FileSpreadsheet, Pencil, Plus, Send, Trash2, Wallet } from 'lucide-react';
 import { actions, useCollection } from '@/data/store';
 import { useInstitutions } from '@/app/hooks';
 import { useScope } from '@/app/scope';
@@ -13,13 +13,15 @@ import { InstitutionBadge } from '@/components/domain/Institution';
 import { useToast } from '@/components/ui/toast';
 import type { Dispatch, DispatchChannel, DispatchPlan } from '@/domain/types';
 import {
-  CHANNEL_LABEL, CHANNEL_SHORT, WORKDAYS, budgetFor, costOf, costPerLeadFor, fmtUnit, monthOf, monthSummary, parseLeads, parseMoney, plansFor, type MonthSummary,
+  CHANNEL_LABEL, CHANNEL_SHORT, WORKDAYS, budgetFor, costOf, costPerLeadFor, dailySeries, fmtUnit, monthOf, monthSummary, parseLeads, parseMoney, plansFor, type MonthSummary,
 } from '@/lib/dispatch';
 import { fmtBRL, fmtInt, fmtPct } from '@/lib/metrics';
-import { addDays, fmtDate, fmtLongDate, isWeekend, MONTHS, shiftMonth, todayISO, WEEKDAYS } from '@/lib/time';
+import { addDays, fmtDate, fmtLongDate, isWeekend, MONTHS, recifeParts, shiftMonth, todayISO, weekdayOf, WEEKDAYS } from '@/lib/time';
 import { download, toCSV } from '@/features/reports/build';
 import { cn } from '@/lib/utils';
 import { ChartsTab } from '@/features/dispatch/ChartsTab';
+import { DayCalendar } from '@/features/dispatch/DayCalendar';
+import { Confetti, CountUp, Ring, Sparkline } from '@/components/ui/fx';
 
 /**
  * Disparos por BU (instituição):
@@ -74,10 +76,10 @@ export default function Disparos() {
       {err ? (isMissingTable(err) ? <MissingTable /> : <ErrorState message={err} onRetry={() => { plans.reload(); dispatches.reload(); budgets.reload(); }} />)
         : loading ? <Loading />
         : scoped.length === 0 ? <EmptyState title="Nenhuma BU no filtro" description="Escolha uma instituição no topo (ou “Todas”) para ver os disparos." />
-        : tab === 'dia' ? <DayTab scoped={scoped} />
-        : tab === 'rotina' ? <RoutineTab scoped={scoped} />
-        : tab === 'graficos' ? <ChartsTab scoped={scoped} />
-        : <BudgetTab scoped={scoped} />}
+        : <div key={tab} className="fx-pane">{tab === 'dia' ? <DayTab scoped={scoped} />
+          : tab === 'rotina' ? <RoutineTab scoped={scoped} />
+          : tab === 'graficos' ? <ChartsTab scoped={scoped} />
+          : <BudgetTab scoped={scoped} />}</div>}
     </div>
   );
 }
@@ -89,20 +91,28 @@ function DayTab({ scoped }: { scoped: string[] }) {
   const dispatches = useCollection('dispatches');
   const budgets = useCollection('dispatch_budgets');
   const toast = useToast();
-  const today = todayISO();
+  const now = recifeParts();
+  const today = now.date;
   const [date, setDate] = React.useState(today);
   const [draft, setDraft] = React.useState<Record<string, string>>({});
   const [editing, setEditing] = React.useState<Dispatch | 'new' | null>(null);
-  const inScope = (id: string) => scoped.includes(id);
-  const dayPlans = plansFor(plans.items, date).filter((p) => inScope(p.institution_id));
-  const dayDispatches = dispatches.items.filter((d) => d.date === date && inScope(d.institution_id));
+  const [flash, setFlash] = React.useState<string | null>(null);
+  const [burst, setBurst] = React.useState(0);
+  const scopedPlans = React.useMemo(() => plans.items.filter((p) => scoped.includes(p.institution_id)), [plans.items, scoped]);
+  const scopedDispatches = React.useMemo(() => dispatches.items.filter((d) => scoped.includes(d.institution_id)), [dispatches.items, scoped]);
+  const dayPlans = plansFor(scopedPlans, date);
+  const dayDispatches = scopedDispatches.filter((d) => d.date === date);
   const extra = dayDispatches.filter((d) => !d.plan_id || !dayPlans.some((p) => p.id === d.plan_id));
   const doneOf = (p: DispatchPlan) => dayDispatches.find((d) => d.plan_id === p.id);
   const leadsApi = dayDispatches.filter((d) => d.channel === 'api').reduce((s, d) => s + d.leads, 0);
   const leadsEvo = dayDispatches.filter((d) => d.channel === 'evolution').reduce((s, d) => s + d.leads, 0);
   const spentDay = dayDispatches.reduce((s, d) => s + costOf(d), 0);
   const month = monthSummary(dispatches.items, budgets.items, scoped, monthOf(date));
+  const curve = dailySeries(dispatches.items, scoped, monthOf(date), today).map((p) => p.cumulative);
   const pending = dayPlans.filter((p) => !doneOf(p)).length;
+  // "Agora": hoje, o primeiro disparo pendente cujo horário já chegou.
+  const nowId = date === today ? dayPlans.find((p) => !doneOf(p) && p.time && p.time <= now.time)?.id : undefined;
+  const weekdayName = WEEKDAYS[weekdayOf(date)];
 
   async function register(p: DispatchPlan) {
     const leads = parseLeads(draft[p.id] ?? '');
@@ -114,8 +124,11 @@ function DayTab({ scoped }: { scoped: string[] }) {
       unit = c;
     }
     try {
+      const last = pending === 1;
       await actions.create('dispatches', { institution_id: p.institution_id, plan_id: p.id, date, channel: p.channel, title: p.title, leads, unit_cost: unit, notes: '' });
       setDraft((d) => ({ ...d, [p.id]: '' }));
+      setFlash(p.id); window.setTimeout(() => setFlash((f) => (f === p.id ? null : f)), 1200);
+      if (last) setBurst((b) => b + 1);
       toast(p.channel === 'api' ? `Registrado: ${fmtInt(leads)} leads · ${fmtBRL(leads * unit)}.` : `Registrado: ${fmtInt(leads)} leads pela Evolution (sem custo).`);
     } catch (e) { toast((e as Error).message, 'erro'); }
   }
@@ -128,62 +141,84 @@ function DayTab({ scoped }: { scoped: string[] }) {
       </DateNav>
 
       <section aria-label="Resumo do dia" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label="Leads pela API" value={fmtInt(leadsApi)} icon={<Send size={16} />} tone={leadsApi ? 'gold' : 'neutral'} />
-        <Stat label="Leads pela Evolution" value={fmtInt(leadsEvo)} icon={<Send size={16} />} tone={leadsEvo ? 'success' : 'neutral'} hint="Sem custo" />
-        <Stat label="Gasto do dia" value={fmtBRL(spentDay)} icon={<Coins size={16} />} />
-        <Stat label="Gasto do mês" value={fmtBRL(month.spent)} icon={<Wallet size={16} />} tone={month.status === 'estourado' ? 'danger' : month.status === 'atencao' ? 'orange' : 'neutral'}
-          hint={month.budget != null ? `de ${fmtBRL(month.budget)} · ${fmtPct(month.used)}` : 'Orçamento não definido'} />
+        <Stat className="fx-rise" style={{ ['--i' as string]: 0 }} label="Leads pela API" value={<CountUp value={leadsApi} format={fmtInt} />} icon={<Send size={16} />} tone={leadsApi ? 'gold' : 'neutral'} hint={date === today ? 'Hoje' : fmtDate(date)} />
+        <Stat className="fx-rise" style={{ ['--i' as string]: 1 }} label="Leads pela Evolution" value={<CountUp value={leadsEvo} format={fmtInt} />} icon={<Send size={16} />} tone={leadsEvo ? 'success' : 'neutral'} hint="Sem custo" />
+        <Stat className="fx-rise" style={{ ['--i' as string]: 2 }} label="Gasto do dia" value={<CountUp value={spentDay} format={fmtBRL} />} icon={<Coins size={16} />} hint="Só a API tem custo" />
+        <Stat className="fx-rise" style={{ ['--i' as string]: 3 }} label="Gasto do mês" value={<CountUp value={month.spent} format={fmtBRL} />} icon={<Wallet size={16} />} tone={month.status === 'estourado' ? 'danger' : month.status === 'atencao' ? 'orange' : 'neutral'}
+          hint={month.budget != null ? `de ${fmtBRL(month.budget)} · ${fmtPct(month.used)}` : 'Orçamento não definido'}>
+          {month.used != null && <Progress budget over={month.status === 'estourado'} className="mt-2 h-1.5" value={Number.isFinite(month.used) ? month.used * 100 : 100} label="Orçamento do mês usado" />}
+          <Sparkline values={curve} className="mt-2 h-6 w-full" label="Gasto acumulado no mês" />
+        </Stat>
       </section>
 
-      <Card>
-        <CardHeader title="Rotina do dia" icon={<Send size={16} />} subtitle={isWeekend(date) ? 'Fim de semana: a rotina vai de segunda a sexta' : dayPlans.length ? `${dayPlans.length - pending} de ${dayPlans.length} registrados` : undefined} />
-        <div className="p-5 pt-3">
-          {isWeekend(date) ? <p className="text-sm text-muted">Sem rotina no fim de semana. Use “Disparo avulso” se precisar registrar algo.</p>
-            : dayPlans.length === 0 ? <p className="text-sm text-muted">Nenhum disparo na rotina de {WEEKDAYS[new Date(`${date}T12:00:00Z`).getUTCDay()].toLowerCase()}. Monte a rotina na aba “Rotina”.</p> : (
-              <ul className="divide-y divide-border/60">
-                {dayPlans.map((p) => {
-                  const done = doneOf(p);
-                  return (
-                    <li key={p.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3">
-                      <span className="w-11 shrink-0 text-xs tabular-nums text-muted">{p.time ?? '—'}</span>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-1.5"><span className="font-medium">{p.title}</span><ChannelChip channel={p.channel} /><InstitutionBadge id={p.institution_id} /></div>
-                        {p.audience && <p className="truncate text-xs text-muted">{p.audience}</p>}
-                      </div>
-                      {done ? (
-                        <div className="flex items-center gap-2 text-sm">
-                          <span className="tabular-nums"><strong>{fmtInt(done.leads)}</strong> leads{done.channel === 'api' && <> · {fmtBRL(costOf(done))}</>}</span>
-                          <Button variant="ghost" size="icon" aria-label={`Editar registro de ${p.title}`} onClick={() => setEditing(done)}><Pencil size={15} /></Button>
-                        </div>
-                      ) : (
-                        <form className="flex items-center gap-2" onSubmit={(e) => { e.preventDefault(); register(p); }}>
-                          <label className="sr-only" htmlFor={`leads-${p.id}`}>Leads disparados em {p.title}</label>
-                          <input id={`leads-${p.id}`} inputMode="numeric" className="field h-9 w-28" placeholder="Leads" value={draft[p.id] ?? ''} onChange={(e) => setDraft((d) => ({ ...d, [p.id]: e.target.value }))} />
-                          <Button type="submit" size="sm">Registrar</Button>
-                        </form>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
+      <div className="grid gap-5 xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] [&>*]:min-w-0">
+        <div className="fx-rise" style={{ ['--i' as string]: 4 }}>
+          <DayCalendar plans={scopedPlans} dispatches={scopedDispatches} selected={date} today={today} onSelect={setDate} />
         </div>
-      </Card>
 
-      {extra.length > 0 && (
-        <Card>
-          <CardHeader title="Disparos avulsos" subtitle="Fora da rotina deste dia" />
-          <ul className="divide-y divide-border/60 px-5 pb-3">
-            {extra.map((d) => (
-              <li key={d.id} className="flex flex-wrap items-center gap-2 py-3 text-sm">
-                <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5"><span className="font-medium">{d.title || 'Disparo avulso'}</span><ChannelChip channel={d.channel} /><InstitutionBadge id={d.institution_id} /></div>
-                <span className="tabular-nums"><strong>{fmtInt(d.leads)}</strong> leads{d.channel === 'api' && <> · {fmtBRL(costOf(d))}</>}</span>
-                <Button variant="ghost" size="icon" aria-label={`Editar ${d.title || 'disparo avulso'}`} onClick={() => setEditing(d)}><Pencil size={15} /></Button>
-              </li>
-            ))}
-          </ul>
-        </Card>
-      )}
+        <div className="space-y-5">
+          <Card className="fx-rise relative overflow-hidden" style={{ ['--i' as string]: 5 }}>
+            <Confetti burst={burst} />
+            <CardHeader title="Rotina do dia" icon={<Send size={16} />}
+              subtitle={isWeekend(date) ? 'Fim de semana: a rotina vai de segunda a sexta' : `${fmtLongDate(date)}${dayPlans.length ? ` · ${dayPlans.length - pending} de ${dayPlans.length} registrados` : ''}`}
+              action={dayPlans.length > 0 && !isWeekend(date) ? <Ring value={(dayPlans.length - pending) / dayPlans.length} label={`${dayPlans.length - pending} de ${dayPlans.length} registrados`}>{pending === 0 ? <Check size={14} className="text-success" /> : `${dayPlans.length - pending}/${dayPlans.length}`}</Ring> : undefined} />
+            <div className="p-5 pt-3">
+              {isWeekend(date) ? <p className="text-sm text-muted">Sem rotina no fim de semana. Use “Disparo avulso” se precisar registrar algo.</p>
+                : dayPlans.length === 0 ? <p className="text-sm text-muted">Nenhum disparo na rotina de {weekdayName.toLowerCase()}. Monte a rotina na aba “Rotina”.</p> : (
+                  <ul className="-mx-2 divide-y divide-border/50">
+                    {dayPlans.map((p, i) => {
+                      const done = doneOf(p);
+                      const isNow = p.id === nowId;
+                      return (
+                        <li key={p.id} style={{ ['--i' as string]: i }}
+                          className={cn('fx-rise grid grid-cols-[2.75rem_minmax(0,1fr)] gap-x-2 gap-y-2 rounded-xl px-2 py-3 transition-colors', flash === p.id && 'fx-flash', isNow && 'bg-gold-300/[.06]')}>
+                          <span className="pt-0.5 text-xs tabular-nums text-muted">{p.time ?? '—'}</span>
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                              <span className="font-medium">{p.title}</span>
+                              {isNow && <span className="chip border-gold-300/50 text-gold"><i className="fx-ping h-1.5 w-1.5 rounded-full bg-gold-300" aria-hidden />Agora</span>}
+                            </div>
+                            <div className="mt-1 flex flex-wrap items-center gap-1.5"><ChannelChip channel={p.channel} /><InstitutionBadge id={p.institution_id} />{p.audience && <span className="min-w-0 truncate text-xs text-muted">{p.audience}</span>}</div>
+                          </div>
+                          <div className="col-start-2">
+                            {done ? (
+                              <div className="flex items-center gap-2 text-sm">
+                                <span className={cn('grid h-5 w-5 place-items-center rounded-full bg-success/15 text-success', flash === p.id && 'fx-pop')} aria-hidden><Check size={12} strokeWidth={3} /></span>
+                                <span className="tabular-nums"><strong>{fmtInt(done.leads)}</strong> leads{done.channel === 'api' && <> · {fmtBRL(costOf(done))}</>}</span>
+                                <Button variant="ghost" size="icon" className="ml-auto h-8 w-8" aria-label={`Editar registro de ${p.title}`} onClick={() => setEditing(done)}><Pencil size={15} /></Button>
+                              </div>
+                            ) : (
+                              <form className="flex items-center gap-2" onSubmit={(e) => { e.preventDefault(); register(p); }}>
+                                <label className="sr-only" htmlFor={`leads-${p.id}`}>Leads disparados em {p.title}</label>
+                                <input id={`leads-${p.id}`} inputMode="numeric" className="field h-9 min-w-0 flex-1 sm:max-w-[160px]" placeholder="Quantos leads?" value={draft[p.id] ?? ''} onChange={(e) => setDraft((d) => ({ ...d, [p.id]: e.target.value }))} />
+                                <Button type="submit" size="sm" className="h-9">Registrar</Button>
+                              </form>
+                            )}
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+            </div>
+          </Card>
+
+          {extra.length > 0 && (
+            <Card className="fx-rise" style={{ ['--i' as string]: 6 }}>
+              <CardHeader title="Disparos avulsos" subtitle="Fora da rotina deste dia" />
+              <ul className="divide-y divide-border/60 px-5 pb-3">
+                {extra.map((d) => (
+                  <li key={d.id} className="flex flex-wrap items-center gap-2 py-3 text-sm">
+                    <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5"><span className="font-medium">{d.title || 'Disparo avulso'}</span><ChannelChip channel={d.channel} /><InstitutionBadge id={d.institution_id} /></div>
+                    <span className="tabular-nums"><strong>{fmtInt(d.leads)}</strong> leads{d.channel === 'api' && <> · {fmtBRL(costOf(d))}</>}</span>
+                    <Button variant="ghost" size="icon" aria-label={`Editar ${d.title || 'disparo avulso'}`} onClick={() => setEditing(d)}><Pencil size={15} /></Button>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          )}
+        </div>
+      </div>
 
       <DispatchDialog open={!!editing} dispatch={editing === 'new' ? null : editing} date={date} scoped={scoped} onClose={() => setEditing(null)} />
     </div>
@@ -402,15 +437,15 @@ function BudgetTab({ scoped }: { scoped: string[] }) {
 
       {scoped.length > 1 && (
         <section aria-label="Total do mês" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <Stat label="Gasto (todas as BUs do filtro)" value={fmtBRL(total.spent)} icon={<Coins size={16} />} />
-          <Stat label="Orçamento" value={total.budget == null ? <span className="text-base font-medium italic text-orange">Não definido</span> : fmtBRL(total.budget)} icon={<Wallet size={16} />} />
-          <Stat label="Saldo" value={total.remaining == null ? '—' : fmtBRL(total.remaining)} tone={total.remaining != null && total.remaining < 0 ? 'danger' : 'neutral'} icon={<Wallet size={16} />} />
-          <Stat label="Leads API · Evolution" value={<span className="text-2xl">{fmtInt(total.leadsApi)} · {fmtInt(total.leadsEvolution)}</span>} icon={<Send size={16} />} />
+          <Stat className="fx-rise" label="Gasto (todas as BUs do filtro)" value={<CountUp value={total.spent} format={fmtBRL} />} icon={<Coins size={16} />} />
+          <Stat className="fx-rise" style={{ ['--i' as string]: 1 }} label="Orçamento" value={total.budget == null ? <span className="text-base font-medium italic text-orange">Não definido</span> : <CountUp value={total.budget} format={fmtBRL} />} icon={<Wallet size={16} />} />
+          <Stat className="fx-rise" style={{ ['--i' as string]: 2 }} label="Saldo" value={total.remaining == null ? '—' : <CountUp value={total.remaining} format={fmtBRL} />} tone={total.remaining != null && total.remaining < 0 ? 'danger' : 'neutral'} icon={<Wallet size={16} />} />
+          <Stat className="fx-rise" style={{ ['--i' as string]: 3 }} label="Leads API · Evolution" value={<span className="text-2xl">{fmtInt(total.leadsApi)} · {fmtInt(total.leadsEvolution)}</span>} icon={<Send size={16} />} />
         </section>
       )}
 
       <div className="grid gap-4 lg:grid-cols-3 [&>*]:min-w-0">
-        {scoped.map((id) => <BudgetCard key={id} institutionId={id} month={month} />)}
+        {scoped.map((id, i) => <div key={id} className="fx-rise" style={{ ['--i' as string]: i + 2 }}><BudgetCard institutionId={id} month={month} /></div>)}
       </div>
 
       <Card className="min-w-0 overflow-hidden">
@@ -490,7 +525,7 @@ function BudgetCard({ institutionId, month }: { institutionId: string; month: st
         <dt className="text-muted">Leads Evolution</dt><dd className="text-right tabular-nums">{fmtInt(s.leadsEvolution)}</dd>
         <dt className="text-muted">Ainda cabem (API)</dt><dd className="text-right tabular-nums">{s.leadsLeft == null ? '—' : `${fmtInt(s.leadsLeft)} leads`}</dd>
       </dl>
-      {s.used != null && <Progress className="mt-3" value={Math.min(100, Number.isFinite(s.used) ? Math.round(s.used * 100) : 100)} label={`Orçamento usado de ${name}`} />}
+      {s.used != null && <Progress budget over={s.status === 'estourado'} className="mt-3" value={Math.min(100, Number.isFinite(s.used) ? Math.round(s.used * 100) : 100)} label={`Orçamento usado de ${name}`} />}
       {s.used != null && <p className="mt-1 text-right text-xs tabular-nums text-muted">{Number.isFinite(s.used) ? fmtPct(s.used) : '—'} usado</p>}
       <form onSubmit={save} className="mt-4 grid grid-cols-2 gap-3 border-t border-border/60 pt-4">
         <TextField label="Orçamento do mês (R$)" inputMode="decimal" value={budget} onChange={(e) => setBudget(e.target.value)} error={errs.budget} placeholder="Ex.: 2.000,00" aria-label={`Orçamento do mês de ${name}`} />
