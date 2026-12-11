@@ -6,11 +6,16 @@
   são marcados como feitos direto na lista de pendentes.
 - **Relatórios** diário (rotina concluída, blocos sem status, conquistas, destaques, pendências para amanhã, anotação final)
   e semanal (rotina da semana, conquistas, prioridades da próxima semana, gráfico de horas), com PDF/CSV.
-- **Disparos** — rotina de disparos de segunda a sexta por BU (canal API ou Evolution), registro diário dos leads
+- **Disparos** — aba Dia com **calendário do mês** (leads API/Evolution, gasto e rotina registrada/pendente por dia;
+  clicar no dia abre a rotina dele), rotina de disparos de segunda a sexta por BU (canal API ou Evolution), registro diário dos leads
   disparados (pela rotina ou avulso), orçamento e custo por lead da API por BU × mês, gasto calculado
   (leads × custo por lead; Evolution sem custo), saldo, % usado, alerta a partir de 80% e CSV do mês.
   Aba **Gráficos**: gasto acumulado × orçamento com projeção do fim do mês, leads por dia (API × Evolution),
   gasto por BU com marca do orçamento, últimos 6 meses e os números em tabela.
+- **Efeitos visuais** (`src/components/ui/fx.tsx` + `src/styles/index.css`, classes `fx-*`): contagem dos números,
+  anel de progresso, confete ao completar a rotina do dia, brilho na linha registrada, selo "Agora", mini-gráfico,
+  barra de orçamento dourada/laranja/vermelha, entrada em cascata, troca de aba/página, borda que acende perto do mouse
+  e fundo com brilho e granulado. Tudo desligado quando o sistema pede "reduzir movimento".
 - **Arquivos** — envio (vários arquivos, arrastar e soltar), busca, download, edição de nome/BU/observação e exclusão.
   No Supabase vão para o bucket privado `arquivos` (até 50 MB); no modo local ficam no navegador (até 1 MB).
 - **Logo personalizada** (Supabase Storage) e **fonte de identidade** (aguarda o arquivo `Capture it`, ver `src/assets/fonts/`).
