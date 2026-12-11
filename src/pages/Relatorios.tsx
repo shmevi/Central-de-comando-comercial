@@ -13,6 +13,7 @@ import {
   buildDaily, buildWeekly, dailyRows, weeklyRows, download, toCSV, toPDF, weeklySeries, DAILY_SECTIONS, WEEKLY_SECTIONS,
 } from '@/features/reports/build';
 import type { ReportEntry, ReportEntryKind } from '@/domain/types';
+import { TeamAverages } from '@/features/reports/TeamAverages';
 import { cn } from '@/lib/utils';
 
 /** Entradas manuais (conquistas, destaques, pendências, prioridades), gravadas em report_entries. */
@@ -114,7 +115,7 @@ export default function Relatorios() {
   const { matches, scope } = useScope();
   const { byId } = useInstitutions();
   const toast = useToast();
-  const [kind, setKind] = React.useState<'diario' | 'semanal'>('diario');
+  const [kind, setKind] = React.useState<'diario' | 'semanal' | 'time'>('diario');
   const [date, setDate] = React.useState(now.date);
   const routine = useCollection('routine_blocks'); const notes = useCollection('notes'); const entries = useCollection('report_entries');
   const loading = [routine, notes, entries].some((c) => !c.loaded);
@@ -124,7 +125,7 @@ export default function Relatorios() {
   const weekly = loading ? null : buildWeekly(date, data, match);
   const rows = kind === 'diario' ? (daily ? dailyRows(daily) : []) : (weekly ? weeklyRows(weekly) : []);
   const scopeLabel = scope === 'all' ? 'Todas as instituições' : scope === 'none' ? 'Sem instituição' : byId[scope]?.name ?? '';
-  const period = kind === 'diario' ? fmtDate(date) : weekly ? `${fmtDate(weekly.start)} a ${fmtDate(weekly.end)}` : '';
+  const period = kind === 'time' ? 'Médias de 3, 6 e 12 meses por pessoa' : kind === 'diario' ? fmtDate(date) : weekly ? `${fmtDate(weekly.start)} a ${fmtDate(weekly.end)}` : '';
   const title = `Relatório ${kind === 'diario' ? 'diário' : 'semanal'} — Central de Comando Comercial`;
   const fileBase = `relatorio-${kind}-${kind === 'diario' ? date : weekly?.start ?? date}`;
   // Conquistas da semana são registradas no dia selecionado (sem passar de hoje).
@@ -134,10 +135,11 @@ export default function Relatorios() {
     <div>
       <PageHeader title="Relatórios" eyebrow="Estratégia" subtitle={`${period} · ${scopeLabel}`}
         actions={<>
-          <Segmented label="Tipo" value={kind} onChange={setKind} options={[{ value: 'diario', label: 'Diário' }, { value: 'semanal', label: 'Semanal' }]} />
-          <Button variant="secondary" disabled={loading} onClick={() => { download(`${fileBase}.csv`, toCSV(rows, `${title} · ${period} · ${scopeLabel}`), 'text/csv;charset=utf-8'); toast('CSV exportado.'); }}><FileSpreadsheet size={16} />CSV</Button>
-          <Button disabled={loading} onClick={() => toPDF(rows, title, `${period} · ${scopeLabel} · gerado em ${fmtDate(now.date)} ${now.time}`, `${fileBase}.pdf`, kind === 'diario' ? DAILY_SECTIONS : WEEKLY_SECTIONS).then(() => toast('PDF exportado.')).catch((e) => toast(e.message, 'erro'))}><FileDown size={16} />PDF</Button>
+          <Segmented label="Tipo" value={kind} onChange={setKind} options={[{ value: 'diario', label: 'Diário' }, { value: 'semanal', label: 'Semanal' }, { value: 'time', label: 'Time' }]} />
+          {kind !== 'time' && <><Button variant="secondary" disabled={loading} onClick={() => { download(`${fileBase}.csv`, toCSV(rows, `${title} · ${period} · ${scopeLabel}`), 'text/csv;charset=utf-8'); toast('CSV exportado.'); }}><FileSpreadsheet size={16} />CSV</Button>
+          <Button disabled={loading} onClick={() => toPDF(rows, title, `${period} · ${scopeLabel} · gerado em ${fmtDate(now.date)} ${now.time}`, `${fileBase}.pdf`, kind === 'diario' ? DAILY_SECTIONS : WEEKLY_SECTIONS).then(() => toast('PDF exportado.')).catch((e) => toast(e.message, 'erro'))}><FileDown size={16} />PDF</Button></>}
         </>} />
+      {kind === 'time' ? <TeamAverages /> : <>
       <DateNav date={date} today={now.date} onChange={setDate} onPrev={() => setDate(addDays(date, kind === 'diario' ? -1 : -7))} onNext={() => setDate(addDays(date, kind === 'diario' ? 1 : 7))}>
         <span className="text-xs text-muted">{kind === 'diario' && fmtLongDate(date)}</span>
       </DateNav>
@@ -189,6 +191,7 @@ export default function Relatorios() {
           </div>
         </div>
       )}
+      </>}
     </div>
   );
 }

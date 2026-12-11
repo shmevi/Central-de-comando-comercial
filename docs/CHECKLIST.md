@@ -62,6 +62,8 @@ Legenda: **[A]** coberto por teste automático (`npm test` ou `npm run test:e2e`
 - [A] "Não preenchido" distinto de zero; CSV com BOM e `;` (abre corretamente no Excel pt-BR)
 - [A] Exportação CSV e PDF geram arquivo
 - [M] Diário e semanal respeitam o filtro de instituição; gráfico com tabela equivalente
+- [A] Time: médias de 3, 6 e 12 meses usam só os meses com lançamento; com até 3 meses de histórico, "quem está melhorando" compara o último mês com o anterior
+- [M] Time respeita o filtro de instituição; pessoa ativa sem lançamento aparece listada à parte
 
 ## Configurações
 - [A] Jornada fora de ordem (ex.: intervalo depois do fim) é recusada
