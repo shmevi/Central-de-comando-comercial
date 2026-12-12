@@ -28,6 +28,8 @@ export default {
         brand: ['"Capture It"', '"Barlow Condensed"', '"Arial Narrow"', 'sans-serif'],
         display: ['"Capture It"', '"Barlow Condensed"', '"Arial Narrow"', 'sans-serif'],
         sans: ['Inter', 'system-ui', 'sans-serif'],
+        // Frase do dia: serifada do próprio sistema (Georgia no iPhone/Windows), sem baixar fonte.
+        quote: ['"Iowan Old Style"', 'Georgia', '"Palatino Linotype"', 'serif'],
       },
       borderRadius: { lg: '10px', xl: '14px', '2xl': '18px' },
       boxShadow: { 'elev-1': 'var(--elev-1)', 'elev-2': 'var(--elev-2)' },

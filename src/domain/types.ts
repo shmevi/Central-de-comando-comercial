@@ -95,7 +95,7 @@ export interface AgendaEvent extends BaseEntity {
   external_synced: false;
 }
 
-export interface Note extends BaseEntity { date: string; text: string }
+export interface Note extends BaseEntity { date: string; text: string; /** Marcada como feita na tela Hoje (0012). Antigas vêm sem o campo. */ done?: boolean }
 
 export interface Person extends BaseEntity {
   name: string;

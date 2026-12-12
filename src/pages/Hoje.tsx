@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { Link } from 'react-router-dom';
-import { ChevronDown, Plus } from 'lucide-react';
+import { Check, Plus, RefreshCw, Share2, X } from 'lucide-react';
 import { useCollection } from '@/data/store';
 import { useNow, useSettings } from '@/app/hooks';
 import { useScope } from '@/app/scope';
@@ -8,10 +8,11 @@ import { Card, CardHeader, Progress } from '@/components/ui/misc';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/toast';
 import { effectiveMinutes, workdayStatus, workedMinutes, type WorkdayStatus } from '@/lib/workday';
-import { fmtDuration, fmtLongDate, toMin, weekdayOf } from '@/lib/time';
+import { WEEKDAYS_SHORT, addDays, fmtDuration, fmtLongDate, toMin, weekdayOf } from '@/lib/time';
 import { cn } from '@/lib/utils';
 import { useDayBlocks } from '@/features/routine/useDayBlocks';
-import type { RoutineBlock } from '@/domain/types';
+import type { Note, RoutineBlock } from '@/domain/types';
+import { quoteOfDay } from '@/domain/quotes';
 
 /**
  * Tela Hoje — responde "o que eu faço agora?":
@@ -65,41 +66,98 @@ function NextUp({ date, time, blocks, currentId }: { date: string; time: string;
   );
 }
 
-/** Anotação rápida: só o campo; as anotações do dia ficam recolhidas. */
+const CARRY_DAYS = 7;
+const CARRY_MAX = 5;
+
+/**
+ * Anotações em destaque: o que surgiu no dia e não pode ser esquecido.
+ * Cada uma vira um cartão com "feita" (risca, não apaga: continua no relatório do dia).
+ * As não feitas dos últimos dias continuam aqui, marcadas com o dia em que foram anotadas.
+ */
 function QuickNote({ date }: { date: string }) {
   const notes = useCollection('notes');
   const toast = useToast();
   const [text, setText] = React.useState('');
-  const today = notes.items.filter((n) => n.date === date).sort((a, b) => b.created_at.localeCompare(a.created_at));
+  const since = addDays(date, -CARRY_DAYS);
+  const today = notes.items.filter((n) => n.date === date)
+    .sort((a, b) => Number(!!a.done) - Number(!!b.done) || b.created_at.localeCompare(a.created_at));
+  const carried = notes.items.filter((n) => !n.done && n.date < date && n.date >= since)
+    .sort((a, b) => b.date.localeCompare(a.date) || b.created_at.localeCompare(a.created_at)).slice(0, CARRY_MAX);
+  const pending = today.filter((n) => !n.done).length + carried.length;
   async function add(e: React.FormEvent) {
     e.preventDefault();
     if (!text.trim()) return;
     try { await notes.create({ date, text: text.trim() }); setText(''); toast('Anotação salva.'); } catch (er) { toast((er as Error).message, 'erro'); }
   }
+  async function toggle(n: Note) {
+    try { await notes.update(n.id, { done: !n.done }); if (!n.done) toast('Feito.'); } catch (er) { toast((er as Error).message, 'erro'); }
+  }
+  const dayLabel = (d: string) => (d === addDays(date, -1) ? 'De ontem' : `De ${WEEKDAYS_SHORT[weekdayOf(d)].toLowerCase()}, ${d.slice(8, 10)}/${d.slice(5, 7)}`);
+  const item = (n: Note, from?: string) => (
+    <li key={n.id} className={cn('flex items-start gap-1 rounded-xl border p-1.5 pr-1 transition',
+      n.done ? 'border-border/60 bg-surface-2/50' : 'border-gold-300/35 bg-gold-300/[.07]')}>
+      <button type="button" onClick={() => toggle(n)} aria-pressed={!!n.done} aria-label={n.done ? `Desmarcar: ${n.text}` : `Marcar como feita: ${n.text}`}
+        className="grid h-11 w-11 shrink-0 place-items-center rounded-lg hover:bg-surface-3">
+        <span className={cn('grid h-[22px] w-[22px] place-items-center rounded-full border-2 transition', n.done ? 'border-success bg-success text-bg' : 'border-gold-300/70')}>
+          {n.done && <Check size={14} strokeWidth={3} aria-hidden />}
+        </span>
+      </button>
+      <div className="min-w-0 flex-1 py-2.5">
+        {from && <p className="mb-0.5 text-[11px] font-semibold uppercase tracking-wider text-gold">{dayLabel(from)}</p>}
+        <p className={cn('whitespace-pre-wrap break-words text-[15px] leading-snug', n.done && 'text-muted line-through')}>{n.text}</p>
+      </div>
+      <button type="button" className="grid h-11 w-11 shrink-0 place-items-center rounded-lg text-muted hover:bg-surface-3 hover:text-danger" onClick={() => notes.remove(n.id)} aria-label="Excluir anotação"><X size={16} aria-hidden /></button>
+    </li>
+  );
   return (
-    <Card className="p-4">
+    <Card className="p-4 sm:p-5">
+      <div className="mb-3 flex items-baseline justify-between gap-2">
+        <h2 className="font-sans text-[13px] font-semibold uppercase tracking-wider text-muted">Anotações</h2>
+        <span className="text-xs text-muted">{today.length === 1 ? '1 anotação hoje' : `${today.length} anotações hoje`}{pending ? ` · ${pending} a fazer` : ''}</span>
+      </div>
       <form onSubmit={add} className="flex gap-2">
         <label htmlFor="quick-note" className="sr-only">Anotação rápida</label>
-        <input id="quick-note" className="field" value={text} onChange={(e) => setText(e.target.value)} placeholder="Anotação rápida…" />
-        <Button type="submit" size="icon" variant="secondary" aria-label="Salvar anotação" className="h-10 w-10 shrink-0"><Plus size={16} /></Button>
+        <input id="quick-note" className="field h-12 text-[15px]" value={text} onChange={(e) => setText(e.target.value)} placeholder="Anotar algo para não esquecer…" enterKeyHint="done" />
+        <Button type="submit" size="icon" aria-label="Salvar anotação" className="h-12 w-12 shrink-0"><Plus size={20} /></Button>
       </form>
-      {today.length > 0 && (
-        <details className="group mt-3 text-sm">
-          <summary className="flex cursor-pointer list-none items-center gap-1 text-xs text-muted hover:text-fg">
-            {today.length === 1 ? '1 anotação hoje' : `${today.length} anotações hoje`}
-            <ChevronDown size={14} className="transition group-open:rotate-180" aria-hidden />
-          </summary>
-          <ul className="scrollbar-thin mt-2 max-h-52 space-y-2 overflow-y-auto">
-            {today.map((n) => (
-              <li key={n.id} className="panel flex items-start justify-between gap-2 px-3 py-2">
-                <span className="whitespace-pre-wrap break-words">{n.text}</span>
-                <button type="button" className="text-xs text-muted hover:text-danger" onClick={() => notes.remove(n.id)} aria-label="Excluir anotação">Excluir</button>
-              </li>
-            ))}
-          </ul>
-        </details>
+      {(today.length > 0 || carried.length > 0) && (
+        <ul className="mt-3 space-y-2" aria-label="Anotações">
+          {today.filter((n) => !n.done).map((n) => item(n))}
+          {carried.map((n) => item(n, n.date))}
+          {today.filter((n) => n.done).map((n) => item(n))}
+        </ul>
       )}
     </Card>
+  );
+}
+
+/** Frase do dia: muda sozinha a cada dia; "Outra frase" avança na lista; "Compartilhar" usa o menu do celular ou copia. */
+function QuoteCard({ date }: { date: string }) {
+  const toast = useToast();
+  const [offset, setOffset] = React.useState(0);
+  React.useEffect(() => setOffset(0), [date]);
+  const q = quoteOfDay(date, offset);
+  const text = `“${q.text}” — ${q.author}`;
+  async function share() {
+    try {
+      if (navigator.share) { await navigator.share({ text }); return; }
+      await navigator.clipboard.writeText(text); toast('Frase copiada.');
+    } catch (e) { if ((e as Error).name !== 'AbortError') toast('Não foi possível compartilhar.', 'erro'); }
+  }
+  return (
+    <section aria-label="Frase do dia" className="card relative overflow-hidden border-gold-300/35 p-5 sm:p-6"
+      style={{ backgroundImage: 'radial-gradient(300px 200px at 0% 0%, rgb(var(--gold-300) / .16), transparent 70%)' }}>
+      <p className="text-xs font-bold uppercase tracking-[.12em] text-gold">Frase do dia</p>
+      <figure className="mt-4">
+        <span aria-hidden className="block h-6 font-quote text-[56px] leading-[.6] text-gold">“</span>
+        <blockquote className="font-quote text-[22px] italic leading-snug text-fg sm:text-2xl" aria-live="polite">{q.text}</blockquote>
+        <figcaption className="mt-2.5 text-sm text-muted">— {q.author}{q.source ? `, ${q.source}` : ''}</figcaption>
+      </figure>
+      <div className="mt-4 flex gap-2">
+        <Button variant="secondary" className="h-10" onClick={() => setOffset((o) => o + 1)}><RefreshCw size={15} />Outra frase</Button>
+        <Button variant="secondary" className="h-10" onClick={share}><Share2 size={15} />Compartilhar</Button>
+      </div>
+    </section>
   );
 }
 
@@ -117,26 +175,27 @@ export default function Hoje() {
 
   return (
     <div className="space-y-5">
-      <section className="card relative overflow-hidden p-5 sm:p-6">
-        <div aria-hidden className="pointer-events-none absolute -right-24 -top-24 h-64 w-64 rounded-full bg-gold-300/[.07] blur-3xl" />
-        <div className="relative">
-          <p className="text-xs text-muted">{fmtLongDate(now.date)} · {now.time}</p>
-          <h1 className="brand-title mt-1.5 text-[26px] leading-none sm:text-[34px]">{greeting(now.time)}, <span className="text-gold">{settings.display_name}</span></h1>
-          {focus && <p className="mt-2 text-sm text-muted">Foco do dia: <strong className="font-semibold text-fg">{focus}</strong></p>}
+      <header className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+        <h1 className="brand-title text-[26px] leading-none sm:text-[32px]">{greeting(now.time)}, <span className="text-gold">{settings.display_name}</span></h1>
+        <p className="text-xs text-muted">{fmtLongDate(now.date)} · {now.time}</p>
+      </header>
 
-          <p className="mt-4 text-sm text-muted">{off && day.length === 0 ? 'Dia de folga — sem rotina hoje.' : nowLine(status, current, workday.start)}</p>
-          {status !== 'sem_expediente' && !(off && day.length === 0) && (
-            <div className="mt-2 flex items-center gap-3">
-              <Progress value={pct} label="Progresso da jornada" className="h-1.5" />
-              <span className="shrink-0 text-xs tabular-nums text-muted">{fmtDuration(worked)} de {fmtDuration(total)}</span>
-            </div>
-          )}
-        </div>
-      </section>
+      <QuoteCard date={now.date} />
+
+      <div className="space-y-2 px-1">
+        {focus && <p className="text-sm text-muted">Foco do dia: <strong className="font-semibold text-fg">{focus}</strong></p>}
+        <p className="text-sm text-muted">{off && day.length === 0 ? 'Dia de folga — sem rotina hoje.' : nowLine(status, current, workday.start)}</p>
+        {status !== 'sem_expediente' && !(off && day.length === 0) && (
+          <div className="flex items-center gap-3">
+            <Progress value={pct} label="Progresso da jornada" className="h-1.5" />
+            <span className="shrink-0 text-xs tabular-nums text-muted">{fmtDuration(worked)} de {fmtDuration(total)}</span>
+          </div>
+        )}
+      </div>
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2 [&>*]:min-w-0">
-        <NextUp date={now.date} time={now.time} blocks={day} currentId={current?.id} />
         <QuickNote date={now.date} />
+        <NextUp date={now.date} time={now.time} blocks={day} currentId={current?.id} />
       </div>
     </div>
   );

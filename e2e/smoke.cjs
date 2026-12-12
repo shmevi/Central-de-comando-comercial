@@ -29,6 +29,9 @@ const ok = (c, m) => { console.log(`${c ? '✔' : '✘'} ${m}`); if (!c) fails++
   await p.fill('#quick-note', 'Nota E2E de acompanhamento'); await p.click('button[aria-label="Salvar anotação"]');
   await p.waitForSelector('text=1 anotação hoje');
   ok(true, 'anotação rápida salva na tela Hoje');
+  await p.click('button[aria-label^="Marcar como feita: Nota E2E"]');
+  ok(await p.locator('button[aria-pressed="true"][aria-label^="Desmarcar: Nota E2E"]').waitFor({ timeout: 3000 }).then(() => true, () => false), 'anotação marcada como feita (fica riscada, não some)');
+  await p.click('button[aria-label^="Desmarcar: Nota E2E"]');
 
   // Nenhuma tarefa inicial é criada no primeiro acesso
   ok(await p.evaluate(() => JSON.parse(localStorage.getItem('ccc:v1:tasks') || '[]').length) === 0, 'primeiro acesso não cria tarefas');
