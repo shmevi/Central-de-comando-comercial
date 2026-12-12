@@ -15,7 +15,7 @@ import { todayISO } from '@/lib/time';
 import { monthLong } from './bits';
 import { MetricDialog } from './MetricDialog';
 import { PersonNumbers, type Win } from './PersonNumbers';
-import { TeamNumbers } from './TeamNumbers';
+import { TeamNumbers, type Span } from './TeamNumbers';
 
 type View = 'pessoa' | 'time';
 
@@ -43,6 +43,8 @@ export function MetricsTab({ q }: { q: string }) {
   const [creating, setCreating] = React.useState<Partial<PersonMetric> | null>(null);
   const view: View = params.get('visao') === 'time' ? 'time' : 'pessoa';
   const who = params.get('pessoa');
+  const rawSpan = Number(params.get('periodo'));
+  const span: Span = rawSpan === 3 || rawSpan === 6 || rawSpan === 12 ? rawSpan : 1;
   const setParam = (k: string, v: string | null) => { const n = new URLSearchParams(params); if (v) n.set(k, v); else n.delete(k); setParams(n, { replace: true }); };
   const acronyms = React.useMemo(() => active.flatMap((i) => [i.code, i.name]).filter(Boolean) as string[], [active]);
 
@@ -75,13 +77,20 @@ export function MetricsTab({ q }: { q: string }) {
         </div>
         <SelectField label="Instituição" value={institution} onChange={(e) => setInst(e.target.value)} options={instOptions.map((i) => ({ value: i.id, label: i.name }))} placeholder={instOptions.length ? undefined : 'Nenhuma instituição ativa'} />
         {view === 'time' && <Button variant="secondary" onClick={() => setCreating({ institution_id: institution, month })} disabled={!institution}><Plus size={16} />Lançar</Button>}
+        {view === 'time' && (
+          <div className="min-w-0 sm:col-span-3">
+            <p className="label">Período</p>
+            <Segmented label="Período dos números" value={String(span) as `${Span}`} onChange={(v) => setParam('periodo', v === '1' ? null : v)}
+              options={[{ value: '1', label: 'Mês' }, { value: '3', label: '3 meses' }, { value: '6', label: '6 meses' }, { value: '12', label: '12 meses' }]} />
+          </div>
+        )}
       </Card>
       {!institution ? <EmptyState title="Sem instituição" description="Ative uma instituição em Configurações para lançar números." />
         : list.length === 0 ? <EmptyState title="Nenhuma pessoa nesta instituição" description="Vincule pessoas à instituição na aba Pessoas." />
         : <div key={view} className="fx-pane">{view === 'pessoa'
           ? <PersonNumbers people={list} entries={entries} institutionId={institution} color={color} month={month} who={who} onWho={(id) => setParam('pessoa', id)}
               win={win} onWin={setWin} onEdit={setEditing} onDelete={del} acronyms={acronyms} />
-          : <TeamNumbers people={list} entries={entries} institutionId={institution} color={color} month={month} onWho={openPerson} onDelete={del} acronyms={acronyms} />}</div>}
+          : <TeamNumbers people={list} entries={entries} institutionId={institution} color={color} month={month} span={span} onWho={openPerson} onDelete={del} acronyms={acronyms} />}</div>}
       <MetricDialog open={!!creating || !!editing} entry={editing} defaults={creating ?? undefined} onOpenChange={(o) => { if (!o) { setCreating(null); setEditing(null); } }} />
       {confirmNode}
     </div>

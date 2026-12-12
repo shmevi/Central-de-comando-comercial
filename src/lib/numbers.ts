@@ -117,3 +117,31 @@ export function insights({ cur, avg, team, n, best }: { cur: MonthTotals; avg: P
   }
   return out;
 }
+
+export interface TeamPeriod {
+  /** Meses com algum lançamento dentro do período. */
+  months: number;
+  sum: { leads: number; sales: number; revenue: number | null };
+  conversion: number | null; ticket: number | null;
+}
+
+/**
+ * Números do time somados num período (vários meses): leads, vendas e faturamento somados;
+ * conversão = Σ vendas ÷ Σ leads; ticket = Σ faturamento ÷ Σ vendas de quem informou faturamento. Nenhum lançamento → null.
+ */
+export function teamPeriod(entries: Entry[], months: string[]): TeamPeriod | null {
+  let n = 0, leads = 0, sales = 0, rev = 0, salesRev = 0, hasRev = false;
+  for (const m of months) {
+    const t = teamMonth(entries, m);
+    if (!t) continue;
+    n++; leads += t.sum.leads; sales += t.sum.sales;
+    for (const r of t.rows) if (r.t.revenue != null) { hasRev = true; rev += r.t.revenue; salesRev += r.t.enrollments; }
+  }
+  if (!n) return null;
+  return {
+    months: n,
+    sum: { leads, sales, revenue: hasRev ? rev : null },
+    conversion: conversion({ leads, enrollments: sales }),
+    ticket: hasRev ? ticket({ enrollments: salesRev, revenue: rev }) : null,
+  };
+}

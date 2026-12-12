@@ -7,7 +7,7 @@ import { CountUp, Sparkline } from '@/components/ui/fx';
 import { useToast } from '@/components/ui/toast';
 import type { Person, PersonMetric } from '@/domain/types';
 import { addMonths, conversion, fmtBRL, fmtPct, parseBRL, ticket, totals } from '@/lib/metrics';
-import { lastMonths, teamMonth } from '@/lib/numbers';
+import { lastMonths, periodAverage, teamMonth, teamPeriod } from '@/lib/numbers';
 import { displayName, displayRole } from '@/lib/people';
 import { cn } from '@/lib/utils';
 import { brlK, brlShort, int0, monthFull, monthName, monthShort, PersonAvatar, pp } from './bits';
@@ -24,8 +24,10 @@ const same = (a: Draft, b: Draft) => a.leads.trim() === b.leads.trim() && a.sale
  * Visão "Time" da aba Números: resumo do mês, quem falta lançar, gráficos do time e a tabela para lançar
  * todo mundo de uma vez (Tab passa de campo em campo; "Salvar tudo" grava só as linhas alteradas).
  */
-export function TeamNumbers({ people, entries, institutionId, color, month, onWho, onDelete, acronyms }: {
-  people: Person[]; entries: PersonMetric[]; institutionId: string; color: string | null; month: string;
+export type Span = 1 | 3 | 6 | 12;
+
+export function TeamNumbers({ people, entries, institutionId, color, month, span = 1, onWho, onDelete, acronyms }: {
+  people: Person[]; entries: PersonMetric[]; institutionId: string; color: string | null; month: string; span?: Span;
   onWho: (id: string) => void; onDelete: (m: PersonMetric, name: string) => void; acronyms: string[];
 }) {
   const toast = useToast();
@@ -46,10 +48,21 @@ export function TeamNumbers({ people, entries, institutionId, color, month, onWh
   const value = (id: string) => edits[id] ?? fromEntry(entryOf(id));
   const dirty = people.filter((p) => edits[p.id] && !same(edits[p.id], fromEntry(entryOf(p.id))) && (entryOf(p.id) || Object.values(edits[p.id]).some((x) => x.trim())));
 
-  const cur = teamMonth(mine, month), prev = teamMonth(mine, prevMonth);
-  const history = lastMonths(month, 6).map((m) => ({ m, t: teamMonth(mine, m) }));
-  const conv = launched.map((p) => ({ id: p.id, label: displayName(p.name), value: conversion(totals(mine.filter((e) => e.person_id === p.id), month)) }))
-    .filter((x): x is { id: string; label: string; value: number } => x.value != null).sort((a, b) => b.value - a.value);
+  // Período: 1 = só o mês; 3/6/12 = soma dos últimos N meses até o mês escolhido, comparada com os N meses anteriores.
+  const multi = span > 1;
+  const periodMonths = lastMonths(month, span);
+  const prevMonths = lastMonths(addMonths(month, -span), span);
+  const cur = multi ? teamPeriod(mine, periodMonths) : teamMonth(mine, month);
+  const prev = multi ? teamPeriod(mine, prevMonths) : teamMonth(mine, prevMonth);
+  const periodName = `${monthShort(periodMonths[0])}/${periodMonths[0].slice(2, 4)} a ${monthShort(month)}/${month.slice(2, 4)}`;
+  const prevName = multi ? `${span} meses anteriores` : monthName(prevMonth);
+  const prevShort = multi ? 'anteriores' : monthShort(prevMonth);
+  const chartN = multi ? span : 6;
+  const history = lastMonths(month, chartN).map((m) => ({ m, t: teamMonth(mine, m) }));
+  const conv = people.map((p) => {
+    const pm = mine.filter((e) => e.person_id === p.id);
+    return { id: p.id, label: displayName(p.name), value: multi ? periodAverage(pm, periodMonths).conversion : conversion(totals(pm, month)) };
+  }).filter((x): x is { id: string; label: string; value: number } => x.value != null).sort((a, b) => b.value - a.value);
 
   function set(id: string, k: keyof Draft, v: string) {
     setEdits((s) => ({ ...s, [id]: { ...value(id), [k]: v } }));
@@ -95,9 +108,9 @@ export function TeamNumbers({ people, entries, institutionId, color, month, onWh
   }
 
   const delta = (a: number | null | undefined, b: number | null | undefined, f: (v: number) => string) => {
-    if (a == null || b == null) return <span className="text-muted">sem {monthName(prevMonth)}</span>;
-    const d = a - b; if (f(Math.abs(d)) === f(0)) return <span className="text-muted">igual a {monthName(prevMonth)}</span>;
-    return <span className={cn('inline-flex items-center gap-0.5 font-semibold', d > 0 ? 'text-success' : 'text-danger')}>{d > 0 ? <ArrowUp size={11} aria-hidden /> : <ArrowDown size={11} aria-hidden />}{f(Math.abs(d))}<span className="font-normal text-muted">&nbsp;vs {monthShort(prevMonth)}</span></span>;
+    if (a == null || b == null) return <span className="text-muted">sem {multi ? 'período anterior' : prevName}</span>;
+    const d = a - b; if (f(Math.abs(d)) === f(0)) return <span className="text-muted">igual {multi ? 'ao período anterior' : `a ${prevName}`}</span>;
+    return <span className={cn('inline-flex flex-wrap items-center gap-0.5 font-semibold', d > 0 ? 'text-success' : 'text-danger')}>{d > 0 ? <ArrowUp size={11} aria-hidden /> : <ArrowDown size={11} aria-hidden />}{f(Math.abs(d))}<span className="font-normal text-muted">&nbsp;vs {prevShort}</span></span>;
   };
 
   return (
@@ -119,7 +132,9 @@ export function TeamNumbers({ people, entries, institutionId, color, month, onWh
           </div>
         ))}
       </section>
-      {cur && <p className="-mt-2 text-[11px] text-muted">Só de quem já lançou {monthName(month)} ({launched.length} de {people.length}).</p>}
+      {multi
+        ? <p className="-mt-2 text-[11px] text-muted">Soma de {periodName} ({cur && "months" in cur ? `${cur.months} de ${span} meses com lançamento` : 'nenhum lançamento'}). Comparado com os {prevName}.</p>
+        : cur && <p className="-mt-2 text-[11px] text-muted">Só de quem já lançou {monthName(month)} ({launched.length} de {people.length}).</p>}
 
       <Card className="flex flex-wrap items-center gap-x-4 gap-y-2 p-3 text-sm">
         <b className="tabular-nums">{launched.length} de {people.length} lançados</b>
@@ -130,20 +145,20 @@ export function TeamNumbers({ people, entries, institutionId, color, month, onWh
 
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] [&>*]:min-w-0">
         <Card className="fx-rise p-4" style={{ ['--i' as string]: 5 }}>
-          <h3 className="font-display text-lg">Vendas do time · 6 meses</h3>
-          <p className="text-xs text-muted">Conversão do mês embaixo de cada barra{cur && launched.length < people.length ? ` · ${monthName(month)} parcial` : ''}</p>
-          <TrendBars data={history.map(({ m, t }) => ({ label: monthShort(m), full: monthFull(m), value: t?.sum.sales ?? null }))} format={int0} name="Vendas do time" height={180} />
-          <div className="grid grid-cols-6 text-center text-[11px] tabular-nums">
+          <h3 className="font-display text-lg">Vendas do time · {chartN} meses</h3>
+          <p className="text-xs text-muted">Conversão do mês embaixo de cada barra{teamMonth(mine, month) && launched.length < people.length ? ` · ${monthName(month)} parcial` : ''}</p>
+          <TrendBars data={history.map(({ m, t }) => ({ label: chartN === 12 ? monthShort(m)[0].toUpperCase() : monthShort(m), full: monthFull(m), value: t?.sum.sales ?? null }))} format={int0} name="Vendas do time" height={180} />
+          <div className={cn('grid text-center tabular-nums', chartN === 12 ? 'text-[8.5px] sm:text-[11px]' : 'text-[11px]')} style={{ gridTemplateColumns: `repeat(${chartN}, minmax(0, 1fr))` }}>
             {history.map(({ m, t }) => <span key={m} className="font-semibold">{fmtPct(t?.conversion)}</span>)}
           </div>
         </Card>
         <Card className="fx-rise p-4" style={{ ['--i' as string]: 6 }}>
           <h3 className="font-display text-lg">Conversão por pessoa</h3>
-          <p className="mb-1 text-xs text-muted">{monthName(month)} · só quem já lançou · clique para abrir a pessoa</p>
+          <p className="mb-1 text-xs text-muted">{multi ? `${periodName} · vendas ÷ leads do período` : `${monthName(month)} · só quem já lançou`} · clique para abrir a pessoa</p>
           {conv.length ? <>
-            <PersonBars data={conv} format={fmtPct} name={`Conversão por pessoa em ${monthName(month)}`} avg={cur?.conversion ?? null} onPick={onWho} />
+            <PersonBars data={conv} format={fmtPct} name={`Conversão por pessoa em ${multi ? periodName : monthName(month)}`} avg={cur?.conversion ?? null} onPick={onWho} />
             <ChartLegend items={[{ label: 'Acima da média', color: 'rgb(var(--gold-100))' }, { label: 'Abaixo da média', color: 'rgb(var(--chart-1) / .6)' }, { label: `Média do time (${fmtPct(cur?.conversion)})`, color: 'rgb(var(--fg))', dashed: true }]} />
-          </> : <p className="py-8 text-center text-sm text-muted">Ninguém lançou {monthName(month)} ainda.</p>}
+          </> : <p className="py-8 text-center text-sm text-muted">{multi ? `Nenhum lançamento em ${periodName}.` : `Ninguém lançou ${monthName(month)} ainda.`}</p>}
         </Card>
       </div>
 
