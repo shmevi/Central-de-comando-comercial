@@ -4,6 +4,8 @@ import { ChevronDown, ChevronRight, HardDrive, LogOut, Menu, Moon, Sun, X } from
 import { NAV, NAV_GROUPS, MOBILE_TABS, type NavGroup } from '@/app/nav';
 import { BrandLogo, useAppIcon } from './BrandLogo';
 import { prefetchIdle, prefetchRoute } from '@/app/routes';
+import { useCompactOnScroll } from './useCompactOnScroll';
+import { usePushDrawer } from './usePushDrawer';
 
 /** Pré-carrega código e dados da tela quando a pessoa aponta para o link (antes do clique). */
 const intent = (to: string) => ({ onMouseEnter: () => prefetchRoute(to), onFocus: () => prefetchRoute(to), onTouchStart: () => prefetchRoute(to) });
@@ -111,8 +113,12 @@ function ThemeToggle() {
 export function AppShell() {
   useAppIcon(); // logo personalizada também na aba e no atalho da tela inicial
   React.useEffect(() => { prefetchIdle(); }, []); // código das telas leves, com o navegador ocioso
-  const [open, setOpen] = React.useState(false);
   const loc = useLocation();
+  const rootRef = React.useRef<HTMLDivElement>(null);
+  const pushRef = React.useRef<HTMLDivElement>(null);
+  const closeRef = React.useRef<HTMLButtonElement>(null);
+  const drawer = usePushDrawer(rootRef, pushRef);
+  const bar = useCompactOnScroll(drawer.active, loc.pathname);
   const { mode, email, signOut } = useAuth();
   const { settings } = useSettings();
 
@@ -120,11 +126,18 @@ export function AppShell() {
     const t = settings.theme === 'system' ? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : settings.theme;
     document.documentElement.dataset.theme = t;
   }, [settings.theme]);
-  React.useEffect(() => { setOpen(false); }, [loc.pathname]);
+  const { hide } = drawer;
+  React.useEffect(() => { hide(); }, [loc.pathname]); // eslint-disable-line react-hooks/exhaustive-deps
+  React.useEffect(() => { // foco no menu ao abrir (um quadro depois: o navegador ainda está tirando o foco da tela de trás)
+    if (!drawer.open) return;
+    const id = requestAnimationFrame(() => closeRef.current?.focus({ preventScroll: true }));
+    return () => cancelAnimationFrame(id);
+  }, [drawer.open]);
   useCardGlow();
 
   return (
-    <div className="min-h-dvh lg:grid lg:grid-cols-[264px_1fr]">
+    <div ref={rootRef} className="shell min-h-dvh lg:grid lg:grid-cols-[264px_1fr]"
+      data-drawer={drawer.active || undefined} data-dragging={drawer.dragging || undefined}>
       <a href="#conteudo" className="card sr-only px-3 py-2 focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[70]">Pular para o conteúdo</a>
       <aside className="scrollbar-thin sticky top-0 hidden h-dvh flex-col gap-6 overflow-y-auto border-r border-border/60 bg-surface/70 px-3 py-5 lg:flex">
         <Brand />
@@ -139,21 +152,21 @@ export function AppShell() {
         </div>
       </aside>
 
-      {open && (
-        <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="Menu">
-          <div className="absolute inset-0 animate-fade-in bg-black/60 backdrop-blur-[2px]" onClick={() => setOpen(false)} />
-          <div className="scrollbar-thin absolute inset-y-0 left-0 flex w-[86vw] max-w-xs animate-slide-up flex-col gap-6 overflow-y-auto border-r border-border/60 bg-surface px-3 py-5">
-            <div className="flex items-center justify-between"><Brand /><Button variant="ghost" size="icon" aria-label="Fechar menu" onClick={() => setOpen(false)}><X size={18} /></Button></div>
-            <NavList idPrefix="gaveta" onNavigate={() => setOpen(false)} />
-            {mode === 'supabase' && <Button variant="ghost" size="sm" onClick={signOut}><LogOut size={14} />Sair</Button>}
-          </div>
-        </div>
-      )}
+      {/* Menu do celular: fica por baixo do conteúdo, que é empurrado para a direita (ver .shell-push no CSS). */}
+      <div className="drawer scrollbar-thin flex flex-col gap-6 overflow-y-auto overscroll-contain bg-surface px-3 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-[max(1.25rem,env(safe-area-inset-top))] lg:hidden"
+        role="dialog" aria-modal="true" aria-label="Menu" aria-hidden={!drawer.open}
+        {...(!drawer.open ? { inert: '' } : {})}>
+        <div className="flex items-center justify-between"><Brand /><Button ref={closeRef} variant="ghost" size="icon" aria-label="Fechar menu" onClick={drawer.hide}><X size={18} /></Button></div>
+        <NavList idPrefix="gaveta" onNavigate={drawer.hide} />
+        {mode === 'supabase' && <Button variant="ghost" size="sm" onClick={signOut}><LogOut size={14} />Sair</Button>}
+      </div>
 
-      <div className="flex min-w-0 flex-col">
+      <div ref={pushRef} className="shell-push flex min-w-0 flex-col">
+        {/* Com o menu aberto, a tela atrás não recebe foco nem toque (só a camada escura, que fecha o menu). */}
+        <div className="contents" {...(drawer.open ? { inert: '' } : {})}>
         <header className="sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-border/60 bg-bg/80 px-4 py-2.5 backdrop-blur-md lg:px-8">
           <div className="flex items-center gap-2 lg:hidden">
-            <Button variant="ghost" size="icon" aria-label="Abrir menu" onClick={() => setOpen(true)}><Menu size={20} /></Button>
+            <Button variant="ghost" size="icon" aria-label="Abrir menu" aria-expanded={drawer.open} onClick={drawer.show}><Menu size={20} /></Button>
             <BrandLogo size={28} />
           </div>
           <div className="flex items-center gap-2 text-xs text-muted">
@@ -166,19 +179,28 @@ export function AppShell() {
           </div>
           <div className="flex items-center gap-1"><GlobalSearch /><ScopeSelect /><ThemeToggle /></div>
         </header>
-        <main id="conteudo" className="mx-auto w-full max-w-7xl flex-1 px-4 pb-28 pt-6 sm:px-6 lg:px-8 lg:pb-12 lg:pt-8">
+        <main id="conteudo" className="shell-push-main mx-auto w-full max-w-7xl flex-1 px-4 pb-28 pt-6 sm:px-6 lg:px-8 lg:pb-12 lg:pt-8">
           <ErrorBoundary resetKey={loc.pathname}>
             <React.Suspense fallback={<Loading />}><div key={loc.pathname} className="fx-pane"><Outlet /></div></React.Suspense>
           </ErrorBoundary>
         </main>
-        <nav aria-label="Atalhos" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-border/60 bg-surface/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden">
+        {/* Barra inferior: encolhe ao rolar para baixo, volta ao rolar para cima (useCompactOnScroll + .tabbar no CSS). */}
+        <nav aria-label="Atalhos" className="tabbar lg:hidden" data-compact={bar.compact || undefined} onFocusCapture={bar.expand}>
           {NAV.filter((n) => MOBILE_TABS.includes(n.to)).map(({ to, label, icon: Icon }) => (
-            <NavLink key={to} to={to} end={to === '/'} {...intent(to)} className={({ isActive }) => cn('flex flex-col items-center gap-0.5 py-2 text-[10px] font-medium', isActive ? 'text-gold' : 'text-muted')}>
-              <Icon size={20} aria-hidden />{label.split(' ')[0]}
+            <NavLink key={to} to={to} end={to === '/'} {...intent(to)} className={({ isActive }) => cn('tabbar-item', isActive ? 'text-gold' : 'text-muted')}>
+              {({ isActive }) => (<>
+                <span className={cn('tabbar-icon', isActive && 'bg-gold-300/15')} aria-hidden><Icon size={21} strokeWidth={isActive ? 2.25 : 2} /></span>
+                <span className={cn('tabbar-label', isActive && 'font-semibold')}>{label.split(' ')[0]}</span>
+              </>)}
             </NavLink>
           ))}
-          <button type="button" onClick={() => setOpen(true)} className="flex flex-col items-center gap-0.5 py-2 text-[10px] font-medium text-muted"><Menu size={20} aria-hidden />Mais</button>
+          <button type="button" onClick={drawer.show} aria-expanded={drawer.open} className="tabbar-item text-muted">
+            <span className="tabbar-icon" aria-hidden><Menu size={21} /></span><span className="tabbar-label">Mais</span>
+          </button>
         </nav>
+        </div>
+        {/* Conteúdo empurrado: escurece levemente e um toque fecha o menu. */}
+        {drawer.active && <div className="shell-scrim lg:hidden" aria-hidden onClick={drawer.hide} />}
       </div>
     </div>
   );
