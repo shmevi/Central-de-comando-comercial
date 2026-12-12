@@ -54,6 +54,15 @@ abre o item por link: `/tarefas?tarefa=`, `/reunioes?reuniao=`, `/agenda?data=`,
 - `features/routine/templateBreak.ts`: salvar a Jornada move o bloco "Intervalo" do modelo de rotina e avisa se ele
   passar a encostar em outro bloco (sem mexer nos outros). No editor do modelo, o horário do intervalo fica travado.
 
+## Rede celular e modo offline
+
+- **Tempo limite**: toda chamada ao Supabase passa por `timedFetch` (`src/data/net.ts`) com 20 s de limite (uploads sem limite). Sem resposta, o app marca o servidor como inacessível e testa de novo a cada 15 s, ao voltar o sinal ou ao reabrir o app.
+- **Diagnóstico**: se o próprio site carrega mas o `supabase.co` não responde, o aviso diz que a rede (comum em operadoras de celular) está bloqueando o servidor de dados.
+- **Cópia no aparelho**: cada lista fica no IndexedDB por usuário (`src/data/idb.ts`, `offline.ts`). Ao abrir, mostra a cópia na hora e atualiza com o servidor.
+- **Fila de alterações**: criar/editar/excluir sem conexão entra numa fila (`outbox.ts`) que junta operações do mesmo item e é enviada em ordem quando a conexão volta. Itens novos recebem o id (UUID) no aparelho, então reenviar não duplica.
+- **Service worker** (`src/sw/sw-template.js`, gerado no build por `vite.config.ts`): guarda o app para abrir sem internet. Navegação tenta a rede por 6 s e cai na cópia. Só funciona no build de produção.
+- Só vale no modo Supabase; no modo local os dados já estão no aparelho.
+
 ## Stack
 
 React 18 + TypeScript + Vite · Tailwind CSS · componentes no padrão shadcn/ui (Radix Dialog/Slot + CVA) ·

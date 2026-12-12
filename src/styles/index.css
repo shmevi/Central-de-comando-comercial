@@ -70,6 +70,9 @@
   .text-gold { color: rgb(var(--gold-text)); }
   .on-gold { color: rgb(var(--on-gold)); }
 
+  /* Botão pequeno da faixa de conexão (NetStatus) */
+  .net-btn { @apply inline-flex min-h-[32px] shrink-0 items-center gap-1.5 rounded-lg border border-border/70 bg-surface px-2.5 text-[11px] font-semibold text-fg transition hover:bg-surface-2 disabled:opacity-60; }
+
   /* ------------------------------------------------------------------ navegação do celular */
   /* Barra inferior. Cheia: ícone + rótulo (64px). Compacta: a barra desce 14px (fica com 50px visíveis acima da
      safe area), o ícone diminui um pouco e o rótulo some. Só transform/opacity: não força relayout durante a rolagem.

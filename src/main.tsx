@@ -18,4 +18,9 @@ try {
   document.documentElement.dataset.theme = t === 'light' ? 'light' : 'dark';
 } catch { document.documentElement.dataset.theme = 'dark'; }
 
+// Modo offline: o service worker guarda o app no aparelho para abrir sem internet (só no build de produção).
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => { /* sem SW: só não abre offline */ }); });
+}
+
 ReactDOM.createRoot(document.getElementById('root')!).render(<React.StrictMode><App /></React.StrictMode>);

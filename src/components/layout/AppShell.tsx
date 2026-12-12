@@ -6,6 +6,7 @@ import { BrandLogo, useAppIcon } from './BrandLogo';
 import { prefetchIdle, prefetchRoute } from '@/app/routes';
 import { useCompactOnScroll } from './useCompactOnScroll';
 import { usePushDrawer } from './usePushDrawer';
+import { NetStatus } from './NetStatus';
 
 /** Pré-carrega código e dados da tela quando a pessoa aponta para o link (antes do clique). */
 const intent = (to: string) => ({ onMouseEnter: () => prefetchRoute(to), onFocus: () => prefetchRoute(to), onTouchStart: () => prefetchRoute(to) });
@@ -179,6 +180,7 @@ export function AppShell() {
           </div>
           <div className="flex items-center gap-1"><GlobalSearch /><ScopeSelect /><ThemeToggle /></div>
         </header>
+        <NetStatus />
         <main id="conteudo" className="shell-push-main mx-auto w-full max-w-7xl flex-1 px-4 pb-28 pt-6 sm:px-6 lg:px-8 lg:pb-12 lg:pt-8">
           <ErrorBoundary resetKey={loc.pathname}>
             <React.Suspense fallback={<Loading />}><div key={loc.pathname} className="fx-pane"><Outlet /></div></React.Suspense>

@@ -1,9 +1,11 @@
 import * as React from 'react';
 import { DATA_MODE } from '@/data';
-import { AUTH_LINK_TYPE, DATA_CONFIG, supabase } from '@/data/supabaseClient';
+import { AUTH_LINK_TYPE, DATA_CONFIG, storedSession, supabase } from '@/data/supabaseClient';
 import { ensureSeed, resetSeedGuard } from '@/data/seed';
 import { prefetch, resetStore } from '@/data/store';
 import { HOME_DATA } from '@/data/prefetch';
+import { isNetworkError, getNet } from '@/data/net';
+import { clearOfflineData, resumeQueue, setOfflineScope } from '@/data/offline';
 
 /**
  * - loading: iniciando
@@ -48,8 +50,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // Os dados da tela inicial são pedidos JÁ, em paralelo com a checagem do 1º acesso (antes: uma onda
     // esperando a outra). Se for o 1º acesso e o seed criar dados, o cache é zerado e a tela relê tudo.
     void prefetch(HOME_DATA);
+    void resumeQueue(); // envia o que ficou na fila da última vez (modo offline)
     try { if (await ensureSeed()) resetStore(false); setStatus('ready'); }
-    catch (e) { setError((e as Error).message); setStatus('error'); }
+    catch (e) {
+      // Sem conexão: entra assim mesmo, com a cópia dos dados guardada no aparelho. O 1º acesso completa depois.
+      if (isNetworkError(e)) { resetSeedGuard(); setStatus('ready'); return; }
+      setError((e as Error).message); setStatus('error');
+    }
   }, []);
 
   React.useEffect(() => {
@@ -57,33 +64,46 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (DATA_MODE === 'local') { setEmail(null); boot(); return; }
     const sb = supabase();
     const needsPassword = AUTH_LINK_TYPE === 'recovery' || AUTH_LINK_TYPE === 'invite';
+    // Sem conexão ao abrir: se há sessão guardada no aparelho, entra com a cópia dos dados (modo offline).
+    const offlineEnter = (e: unknown) => {
+      const saved = isNetworkError(e) && !needsPassword ? storedSession() : null;
+      if (!saved) return false;
+      setEmail(saved.email); void setOfflineScope(saved.id).then(boot);
+      return true;
+    };
     sb.auth.getSession().then(({ data, error }) => {
-      if (error) { setError(authErrorPt(error.message)); setStatus('signed_out'); return; }
-      if (!data.session) { setStatus('signed_out'); return; }
+      if (error) { if (offlineEnter(error)) return; setError(authErrorPt(error.message)); setStatus('signed_out'); return; }
+      if (!data.session) { if (getNet().server === false && offlineEnter(new TypeError('Failed to fetch'))) return; setStatus('signed_out'); return; }
       setEmail(data.session.user.email ?? null);
-      if (needsPassword) setStatus('set_password'); else boot();
-    }).catch((e) => { setError(authErrorPt((e as Error).message)); setStatus('error'); });
+      if (needsPassword) setStatus('set_password'); else void setOfflineScope(data.session.user.id).then(boot);
+    }).catch((e) => { if (offlineEnter(e)) return; setError(authErrorPt((e as Error).message)); setStatus('error'); });
     const { data: sub } = sb.auth.onAuthStateChange((event, session) => {
       if (event === 'PASSWORD_RECOVERY' && session) { setEmail(session.user.email ?? null); setStatus('set_password'); return; }
-      if (!session) { setStatus('signed_out'); setEmail(null); resetStore(false); resetSeedGuard(); }
+      // Sem sessão por falta de rede (não por ter saído): continua no modo offline.
+      if (!session && event !== 'SIGNED_OUT' && getNet().server === false && storedSession()) return;
+      if (!session) { setStatus('signed_out'); setEmail(null); resetStore(false); resetSeedGuard(); void setOfflineScope(null); }
     });
     return () => sub.subscription.unsubscribe();
   }, [boot]);
 
-  const enter = async (userEmail: string | null) => { setEmail(userEmail); setStatus('loading'); resetStore(false); resetSeedGuard(); await boot(); };
+  const enter = async (userEmail: string | null, userId?: string) => {
+    setEmail(userEmail); setStatus('loading'); resetStore(false); resetSeedGuard();
+    if (userId) await setOfflineScope(userId);
+    await boot();
+  };
 
   const value: AuthState = {
     status, email, error, mode: DATA_MODE,
     async signIn(e, p) {
       const { data, error } = await supabase().auth.signInWithPassword({ email: e, password: p });
       if (error) throw new Error(authErrorPt(error.message));
-      await enter(data.user?.email ?? null);
+      await enter(data.user?.email ?? null, data.user?.id);
     },
     async signUp(e, p) {
       const { data, error } = await supabase().auth.signUp({ email: e, password: p, options: { emailRedirectTo: window.location.origin } });
       if (error) throw new Error(authErrorPt(error.message));
       if (!data.session) throw new Error('Conta criada. Confirme o e-mail recebido e depois entre.');
-      await enter(data.user?.email ?? null);
+      await enter(data.user?.email ?? null, data.user?.id);
     },
     async sendPasswordReset(e) {
       // O endereço precisa estar em Authentication → URL Configuration → Redirect URLs no Supabase.
@@ -94,9 +114,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const { data, error } = await supabase().auth.updateUser({ password: p });
       if (error) throw new Error(authErrorPt(error.message));
       try { history.replaceState(null, '', window.location.pathname); } catch { /* ignore */ }
-      await enter(data.user?.email ?? null);
+      await enter(data.user?.email ?? null, data.user?.id);
     },
-    async signOut() { if (DATA_MODE === 'supabase') await supabase().auth.signOut(); },
+    async signOut() {
+      if (DATA_MODE !== 'supabase') return;
+      const pending = getNet().pending;
+      if (pending && !window.confirm(`${pending} alteração(ões) feita(s) sem internet ainda não foi(ram) enviada(s) e serão perdidas. Sair mesmo assim?`)) return;
+      await clearOfflineData(); // a cópia dos dados não fica no aparelho depois de sair
+      // Encerra no servidor; sem conexão, o supabase-js mantém a sessão — então encerra também só no aparelho.
+      const { error } = await supabase().auth.signOut().catch((e) => ({ error: e as Error }));
+      if (error) await supabase().auth.signOut({ scope: 'local' }).catch(() => {});
+    },
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
