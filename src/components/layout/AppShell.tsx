@@ -154,7 +154,7 @@ export function AppShell() {
 
       {/* Menu do celular: fica por baixo do conteúdo, que é empurrado para a direita (ver .shell-push no CSS). */}
       <div className="drawer scrollbar-thin flex flex-col gap-6 overflow-y-auto overscroll-contain bg-surface px-3 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-[max(1.25rem,env(safe-area-inset-top))] lg:hidden"
-        role="dialog" aria-modal="true" aria-label="Menu" aria-hidden={!drawer.open}
+        id="menu-celular" role="dialog" aria-modal="true" aria-label="Menu" aria-hidden={!drawer.open}
         {...(!drawer.open ? { inert: '' } : {})}>
         <div className="flex items-center justify-between"><Brand /><Button ref={closeRef} variant="ghost" size="icon" aria-label="Fechar menu" onClick={drawer.hide}><X size={18} /></Button></div>
         <NavList idPrefix="gaveta" onNavigate={drawer.hide} />
@@ -166,7 +166,7 @@ export function AppShell() {
         <div className="contents" {...(drawer.open ? { inert: '' } : {})}>
         <header className="sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-border/60 bg-bg/80 px-4 py-2.5 backdrop-blur-md lg:px-8">
           <div className="flex items-center gap-2 lg:hidden">
-            <Button variant="ghost" size="icon" aria-label="Abrir menu" aria-expanded={drawer.open} onClick={drawer.show}><Menu size={20} /></Button>
+            <Button variant="ghost" size="icon" aria-label="Abrir menu" aria-expanded={drawer.open} aria-controls="menu-celular" onClick={drawer.show}><Menu size={20} /></Button>
             <BrandLogo size={28} />
           </div>
           <div className="flex items-center gap-2 text-xs text-muted">
@@ -194,7 +194,7 @@ export function AppShell() {
               </>)}
             </NavLink>
           ))}
-          <button type="button" onClick={drawer.show} aria-expanded={drawer.open} className="tabbar-item text-muted">
+          <button type="button" onClick={drawer.show} aria-expanded={drawer.open} aria-controls="menu-celular" className="tabbar-item text-muted">
             <span className="tabbar-icon" aria-hidden><Menu size={21} /></span><span className="tabbar-label">Mais</span>
           </button>
         </nav>
