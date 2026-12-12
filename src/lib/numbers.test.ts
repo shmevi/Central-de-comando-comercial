@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { insights, lastLaunched, lastMonths, periodAverage, rankOf, teamMonth } from './numbers';
+import { insights, lastLaunched, lastMonths, periodAverage, rankOf, teamMonth, teamPeriod } from './numbers';
 
 const e = (person_id: string, month: string, leads: number, enrollments: number, revenue: number | null, institution_id = 'i1') =>
   ({ person_id, institution_id, month, leads, enrollments, revenue });
@@ -35,6 +35,16 @@ describe('numbers', () => {
     expect(t.conversion).toBeCloseTo(30 / 400);
     expect(t.ticket).toBeCloseTo(4000 / 30);
     expect(teamMonth(list, '2026-01-01')).toBeNull();
+  });
+
+  it('teamPeriod soma o time no período e pondera conversão e ticket', () => {
+    const list = [e('a', '2026-10-01', 100, 10, 1000), e('b', '2026-11-01', 200, 20, null), e('a', '2026-12-01', 100, 10, 3000), e('a', '2026-08-01', 9, 9, 9)];
+    const t = teamPeriod(list, lastMonths('2026-12-01', 3))!;
+    expect(t.months).toBe(3);
+    expect(t.sum).toEqual({ leads: 400, sales: 40, revenue: 4000 });
+    expect(t.conversion).toBeCloseTo(40 / 400);
+    expect(t.ticket).toBe(200); // 4000 ÷ 20 (só quem informou faturamento)
+    expect(teamPeriod(list, ['2026-01-01'])).toBeNull();
   });
 
   it('rankOf ignora vazios', () => {
