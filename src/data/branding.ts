@@ -146,3 +146,37 @@ export async function resolveLogo(path: string | null | undefined): Promise<{ ur
 export async function resolveLogoUrl(path: string | null | undefined): Promise<string | null> {
   return (await resolveLogo(path))?.url ?? null;
 }
+
+// ------------------------------------------------------------------ ícone do iPhone (tela de início)
+/** Validade do link assinado do ícone: o iPhone baixa o ícone uma vez, ao criar o atalho. */
+const TOUCH_ICON_TTL = 60 * 60 * 24 * 365;
+const touchIconUrls = new Map<string, string>();
+
+/** Caminho do PNG 180×180 gerado a partir de uma logo (um por logo: trocar a logo gera outro). */
+export function touchIconPath(logoPath: string): string | null {
+  const m = /^([^/]+)\/([^/]+?)(?:\.[a-z0-9]+)?$/i.exec(logoPath);
+  return m ? `${m[1]}/app-icon-${m[2]}-180.png` : null;
+}
+
+/**
+ * O iPhone não aceita ícone em data:/blob: na tela de início: precisa de um endereço https de verdade.
+ * Guarda o PNG do ícone no Storage (pasta do usuário, bucket "branding") e devolve um link assinado.
+ * Só no modo Supabase; qualquer falha → null (fica o ícone gerado na hora).
+ */
+export async function publishTouchIcon(logoPath: string | null | undefined, png: Blob): Promise<string | null> {
+  if (!logoPath || logoPath.startsWith('data:') || DATA_MODE !== 'supabase') return null;
+  const path = touchIconPath(logoPath); if (!path) return null;
+  const hit = touchIconUrls.get(path); if (hit) return hit;
+  try {
+    const bucket = supabase().storage.from(LOGO_BUCKET);
+    let signed = await bucket.createSignedUrl(path, TOUCH_ICON_TTL);
+    if (signed.error || !signed.data?.signedUrl) {
+      const up = await bucket.upload(path, png, { contentType: 'image/png', upsert: true, cacheControl: '31536000' });
+      if (up.error) return null;
+      signed = await bucket.createSignedUrl(path, TOUCH_ICON_TTL);
+    }
+    const url = signed.data?.signedUrl ?? null;
+    if (url) touchIconUrls.set(path, url);
+    return url;
+  } catch { return null; }
+}

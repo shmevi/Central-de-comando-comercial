@@ -65,15 +65,28 @@ export async function buildIcons(src: string) {
   const bg = backgroundFor(img);
   return {
     favicon: squarePng(img, 64, 0.06, bg),
-    apple: squarePng(img, 180, 0.1, bg),
+    apple: squarePng(img, 180, 0.1, bg), // o iPhone arredonda os cantos sozinho: quadrado cheio, sem borda
     i192: squarePng(img, 192, 0.1, bg),
     i512: squarePng(img, 512, 0.1, bg),
     maskable: squarePng(img, 512, 0.2, bg), // zona segura do Android (recorte em círculo)
   };
 }
 
-/** Aplica a logo como ícone do app; `null` volta ao monograma padrão. Nunca lança erro. */
-export async function applyAppIcon(logoUrl: string | null): Promise<void> {
+/** data: URL → Blob, sem fetch (a CSP não libera fetch de data:). */
+export function dataUrlToBlob(u: string): Blob | null {
+  const m = /^data:([^;,]+);base64,(.*)$/.exec(u); if (!m) return null;
+  const bin = atob(m[2]); const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return new Blob([out], { type: m[1] });
+}
+
+/**
+ * Aplica a logo como ícone do app; `null` volta ao monograma padrão. Nunca lança erro.
+ * `publishApple`: guarda o PNG do iPhone num endereço https e devolve esse endereço. O iPhone ignora ícones
+ * data:/blob: ao criar o atalho na tela de início (usaria uma miniatura da página), então o link
+ * apple-touch-icon precisa apontar para um arquivo de verdade.
+ */
+export async function applyAppIcon(logoUrl: string | null, publishApple?: (png: Blob) => Promise<string | null>): Promise<void> {
   if (typeof document === 'undefined' || applied === logoUrl) return;
   applied = logoUrl;
   defaults ??= [...document.head.querySelectorAll<HTMLLinkElement>('link[rel="icon"]:not([data-app-icon]), link[rel="apple-touch-icon"]:not([data-app-icon])')];
@@ -84,7 +97,11 @@ export async function applyAppIcon(logoUrl: string | null): Promise<void> {
     if (applied !== logoUrl) return; // outra troca começou enquanto gerava
     defaults.forEach((l) => l.remove()); // sem concorrência: o navegador só vê os ícones da logo
     link('icon', { type: 'image/png', sizes: '64x64', href: icons.favicon });
-    link('apple-touch-icon', { href: icons.apple });
+    const apple = link('apple-touch-icon', { sizes: '180x180', href: icons.apple });
+    const png = publishApple ? dataUrlToBlob(icons.apple) : null;
+    if (publishApple && png) {
+      void publishApple(png).then((https) => { if (https && applied === logoUrl && apple.isConnected) apple.href = https; }).catch(() => {});
+    }
     const res = await fetch(DEFAULT_MANIFEST).then((r) => r.json()).catch(() => ({}));
     const json = { ...res, icons: [
       { src: icons.i192, sizes: '192x192', type: 'image/png', purpose: 'any' },

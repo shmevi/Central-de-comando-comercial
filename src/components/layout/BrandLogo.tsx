@@ -1,16 +1,8 @@
 import * as React from 'react';
 import { useSettings } from '@/app/hooks';
-import { LOGO_HEAVY_BYTES, optimizeStoredLogo, resolveLogo } from '@/data/branding';
+import { LOGO_HEAVY_BYTES, optimizeStoredLogo, publishTouchIcon, resolveLogo } from '@/data/branding';
 import { Monogram } from './Monogram';
-import { applyAppIcon } from '@/app/appIcon';
-
-/** data: URL → Blob, sem fetch (a CSP não libera fetch de data:). */
-function dataUrlToBlob(u: string): Blob | null {
-  const m = /^data:([^;,]+);base64,(.*)$/.exec(u); if (!m) return null;
-  const bin = atob(m[2]); const out = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
-  return new Blob([out], { type: m[1] });
-}
+import { applyAppIcon, dataUrlToBlob } from '@/app/appIcon';
 
 const tried = new Set<string>();
 /** Executa quando o navegador estiver ocioso (não compete com a abertura da tela). */
@@ -45,12 +37,14 @@ export function useBrandLogo(): string | null {
 /** Usa a logo personalizada também como ícone do app (aba e atalho na tela inicial). Chamar uma vez, no layout. */
 export function useAppIcon() {
   const url = useBrandLogo();
+  const { settings } = useSettings();
+  const path = settings.logo_path ?? null;
   // Gerar os ícones (canvas) é trabalho pesado: espera o app ficar ocioso para não atrasar a abertura.
   // Voltar ao ícone padrão é imediato (não processa imagem).
   React.useEffect(() => {
     if (!url) { void applyAppIcon(null); return; }
-    let on = true; whenIdle(() => { if (on) void applyAppIcon(url); }, 1200); return () => { on = false; };
-  }, [url]);
+    let on = true; whenIdle(() => { if (on) void applyAppIcon(url, (png) => publishTouchIcon(path, png)); }, 1200); return () => { on = false; };
+  }, [url]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
 /** Logo da Central: personalizada (Configurações) ou o monograma "CP". */
