@@ -344,7 +344,8 @@ function Composer({ onSendText, onSendFile, disabled }: { onSendText: (t: string
       setSending(true);
       const ok = await onSendFile(file, t);
       setSending(false);
-      if (ok) { setFile(null); setText(''); }
+      // Só limpa a legenda enviada: o que foi digitado enquanto o arquivo subia continua no campo.
+      if (ok) { setFile(null); setText((cur) => (cur.trim() === t ? '' : cur)); }
     } else if (t) {
       setText('');
       void onSendText(t);
