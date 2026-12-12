@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { sniffImageType, validateLogo, LOGO_MAX_BYTES } from './branding';
+import { sniffImageType, validateLogo, LOGO_MAX_BYTES, touchIconPath } from './branding';
 
 const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
 const jpg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0]);
@@ -41,5 +41,16 @@ describe('otimização da logo', () => {
     expect(fitWithin(3000, 1500)).toEqual({ w: 512, h: 256 });
     expect(fitWithin(800, 1600)).toEqual({ w: 256, h: 512 });
     expect(fitWithin(200, 100)).toEqual({ w: 200, h: 100 });
+  });
+});
+
+describe('touchIconPath (ícone do iPhone)', () => {
+  it('fica na pasta do usuário, um arquivo por logo', () => {
+    expect(touchIconPath('a2104bdb/logo-1794169023456.webp')).toBe('a2104bdb/app-icon-logo-1794169023456-180.png');
+    expect(touchIconPath('u1/logo-1.png')).toBe('u1/app-icon-logo-1-180.png');
+  });
+  it('caminho fora do padrão → null', () => {
+    expect(touchIconPath('logo.png')).toBeNull();
+    expect(touchIconPath('a/b/c.png')).toBeNull();
   });
 });

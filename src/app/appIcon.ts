@@ -1,7 +1,7 @@
 /**
  * Ícone do app (aba do navegador e atalho na tela inicial) = logo enviada em Configurações → Identidade visual.
  *
- * - Sem logo personalizada: ficam os ícones padrão (monograma CP) do index.html e de /manifest.webmanifest.
+ * - Ícones fixos (index.html, /manifest.webmanifest, public/icons) = logo da CPPEM, gerados com a mesma regra daqui.
  * - Com logo: gera ícones quadrados PNG a partir dela (fundo escuro, logo centralizada com margem) e troca:
  *   o favicon, o apple-touch-icon (iPhone/iPad) e o manifesto (Android/Chrome), que passa a ser um manifesto
  *   gerado aqui mesmo (blob:, permitido pela CSP em manifest-src) com os ícones da logo.
@@ -27,18 +27,35 @@ export function backgroundFor(img: HTMLImageElement): string {
   } catch { return BG; }
 }
 
+/** Recorte da parte visível da logo (sem a margem transparente que muitas imagens trazem). */
+type Box = { x: number; y: number; w: number; h: number };
+export function visibleBox(img: HTMLImageElement): Box {
+  const full = { x: 0, y: 0, w: img.naturalWidth, h: img.naturalHeight };
+  try {
+    const c = document.createElement('canvas'); c.width = full.w; c.height = full.h;
+    const g = c.getContext('2d', { willReadFrequently: true }); if (!g) return full;
+    g.drawImage(img, 0, 0);
+    const d = g.getImageData(0, 0, full.w, full.h).data;
+    let x0 = full.w, y0 = full.h, x1 = -1, y1 = -1;
+    for (let y = 0; y < full.h; y++) for (let x = 0; x < full.w; x++) {
+      if (d[(y * full.w + x) * 4 + 3] > 8) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    }
+    return x1 < 0 ? full : { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
+  } catch { return full; }
+}
+
 /** Desenha a imagem centralizada num quadrado; `pad` = margem (fração do lado). */
-function squarePng(img: HTMLImageElement, size: number, pad: number, bg = BG): string {
+function squarePng(img: HTMLImageElement, size: number, pad: number, bg = BG, box: Box = { x: 0, y: 0, w: img.naturalWidth, h: img.naturalHeight }): string {
   const c = document.createElement('canvas');
   c.width = c.height = size;
   const g = c.getContext('2d');
   if (!g) throw new Error('canvas indisponível');
   g.fillStyle = bg; g.fillRect(0, 0, size, size);
-  const box = size * (1 - 2 * pad);
-  const k = Math.min(box / img.naturalWidth, box / img.naturalHeight);
-  const w = img.naturalWidth * k, h = img.naturalHeight * k;
+  const side = size * (1 - 2 * pad);
+  const k = Math.min(side / box.w, side / box.h);
+  const w = box.w * k, h = box.h * k;
   g.imageSmoothingQuality = 'high';
-  g.drawImage(img, (size - w) / 2, (size - h) / 2, w, h);
+  g.drawImage(img, box.x, box.y, box.w, box.h, (size - w) / 2, (size - h) / 2, w, h);
   return c.toDataURL('image/png');
 }
 
@@ -63,17 +80,31 @@ let defaults: HTMLLinkElement[] | null = null;
 export async function buildIcons(src: string) {
   const img = await loadImage(src);
   const bg = backgroundFor(img);
+  const box = visibleBox(img);
   return {
-    favicon: squarePng(img, 64, 0.06, bg),
-    apple: squarePng(img, 180, 0.1, bg),
-    i192: squarePng(img, 192, 0.1, bg),
-    i512: squarePng(img, 512, 0.1, bg),
-    maskable: squarePng(img, 512, 0.2, bg), // zona segura do Android (recorte em círculo)
+    favicon: squarePng(img, 64, 0.06, bg, box),
+    apple: squarePng(img, 180, 0.1, bg, box), // o iPhone arredonda os cantos sozinho: quadrado cheio, sem borda
+    i192: squarePng(img, 192, 0.1, bg, box),
+    i512: squarePng(img, 512, 0.1, bg, box),
+    maskable: squarePng(img, 512, 0.2, bg, box), // zona segura do Android (recorte em círculo)
   };
 }
 
-/** Aplica a logo como ícone do app; `null` volta ao monograma padrão. Nunca lança erro. */
-export async function applyAppIcon(logoUrl: string | null): Promise<void> {
+/** data: URL → Blob, sem fetch (a CSP não libera fetch de data:). */
+export function dataUrlToBlob(u: string): Blob | null {
+  const m = /^data:([^;,]+);base64,(.*)$/.exec(u); if (!m) return null;
+  const bin = atob(m[2]); const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return new Blob([out], { type: m[1] });
+}
+
+/**
+ * Aplica a logo como ícone do app; `null` volta ao monograma padrão. Nunca lança erro.
+ * `publishApple`: guarda o PNG do iPhone num endereço https e devolve esse endereço. O iPhone ignora ícones
+ * data:/blob: ao criar o atalho na tela de início (usaria uma miniatura da página), então o link
+ * apple-touch-icon precisa apontar para um arquivo de verdade.
+ */
+export async function applyAppIcon(logoUrl: string | null, publishApple?: (png: Blob) => Promise<string | null>): Promise<void> {
   if (typeof document === 'undefined' || applied === logoUrl) return;
   applied = logoUrl;
   defaults ??= [...document.head.querySelectorAll<HTMLLinkElement>('link[rel="icon"]:not([data-app-icon]), link[rel="apple-touch-icon"]:not([data-app-icon])')];
@@ -84,7 +115,11 @@ export async function applyAppIcon(logoUrl: string | null): Promise<void> {
     if (applied !== logoUrl) return; // outra troca começou enquanto gerava
     defaults.forEach((l) => l.remove()); // sem concorrência: o navegador só vê os ícones da logo
     link('icon', { type: 'image/png', sizes: '64x64', href: icons.favicon });
-    link('apple-touch-icon', { href: icons.apple });
+    const apple = link('apple-touch-icon', { sizes: '180x180', href: icons.apple });
+    const png = publishApple ? dataUrlToBlob(icons.apple) : null;
+    if (publishApple && png) {
+      void publishApple(png).then((https) => { if (https && applied === logoUrl && apple.isConnected) apple.href = https; }).catch(() => {});
+    }
     const res = await fetch(DEFAULT_MANIFEST).then((r) => r.json()).catch(() => ({}));
     const json = { ...res, icons: [
       { src: icons.i192, sizes: '192x192', type: 'image/png', purpose: 'any' },
