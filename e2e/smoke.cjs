@@ -129,7 +129,13 @@ const ok = (c, m) => { console.log(`${c ? '✔' : '✘'} ${m}`); if (!c) fails++
   {
     // um dia útil do mês atual (para o gasto cair no orçamento deste mês)
     const t = recifeToday(); const wd = (iso) => new Date(`${iso}T12:00:00Z`).getUTCDay();
-    let day = t; for (let i = 0; i < 7 && (wd(day) === 0 || wd(day) === 6 || day.slice(0, 7) !== t.slice(0, 7)); i++) { const d = new Date(`${day}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + (t.slice(8) > '20' ? -1 : 1)); day = d.toISOString().slice(0, 10); }
+    // De preferência hoje ou o dia útil anterior (dia futuro mostra "previstos", não "registrados"); só no começo do
+    // mês, sem dia útil anterior, vai para frente.
+    const step = (iso, k) => { const d = new Date(`${iso}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + k); return d.toISOString().slice(0, 10); };
+    const okDay = (iso) => wd(iso) !== 0 && wd(iso) !== 6 && iso.slice(0, 7) === t.slice(0, 7);
+    let day = t; for (let i = 0; i < 3 && !okDay(day); i++) day = step(day, -1);
+    if (!okDay(day)) { day = t; for (let i = 0; i < 3 && !okDay(day); i++) day = step(day, 1); }
+    const future = day > t;
     await p.goto(BASE + '/disparos?aba=orcamento'); await p.waitForSelector('text=Salvar orçamento');
     const card = p.locator('form:has(input[aria-label="Orçamento do mês de CPPEM"])');
     await p.fill('input[aria-label="Orçamento do mês de CPPEM"]', '1.000,00'); await p.fill('input[aria-label="Custo por lead API de CPPEM"]', '0,35');
@@ -154,7 +160,8 @@ const ok = (c, m) => { console.log(`${c ? '✔' : '✘'} ${m}`); if (!c) fails++
     await p.fill('role=dialog >> label:has-text("Leads disparados") >> xpath=following-sibling::input', '2000');
     await p.click('role=dialog >> button:has-text("Salvar")'); await p.waitForSelector('text=Disparo registrado.');
     const cell = await p.locator(`button[data-date="${day}"]`).getAttribute('aria-label');
-    ok(/1\.000 leads pela API e 2\.000 pela Evolution, R\$\s350,00 gastos; 1 de 1 da rotina registrados; 1 avulso/.test(cell || ''), 'calendário: o dia mostra leads por canal, gasto e rotina registrada');
+    const rotina = future ? '1 previstos na rotina' : '1 de 1 da rotina registrados';
+    ok(new RegExp(`1\\.000 leads pela API e 2\\.000 pela Evolution, R\\$\\s350,00 gastos; ${rotina}; 1 avulso`).test(cell || ''), 'calendário: o dia mostra leads por canal, gasto e rotina registrada');
     await p.click(`button[data-date="${day}"]`); ok(await p.locator(`button[data-date="${day}"][aria-pressed="true"]`).count() === 1, 'calendário: clicar no dia seleciona o dia');
     const ds = await p.evaluate(() => JSON.parse(localStorage.getItem('ccc:v1:dispatches') || '[]'));
     ok(ds.length === 2 && ds.some((d) => d.channel === 'api' && d.unit_cost === 0.35 && d.leads === 1000 && d.plan_id) && ds.some((d) => d.channel === 'evolution' && d.unit_cost === 0 && d.leads === 2000) && ds.every((d) => !('cost' in d)), 'registros gravados (Evolution com custo zero; gasto nunca gravado)');
