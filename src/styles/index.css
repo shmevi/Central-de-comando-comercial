@@ -69,6 +69,64 @@
   .eyebrow { @apply text-[11px] font-semibold uppercase tracking-[.18em] text-muted; }
   .text-gold { color: rgb(var(--gold-text)); }
   .on-gold { color: rgb(var(--on-gold)); }
+
+  /* ------------------------------------------------------------------ navegação do celular */
+  /* Barra inferior. Cheia: ícone + rótulo (64px). Compacta: a barra desce 14px (fica com 50px visíveis acima da
+     safe area), o ícone diminui um pouco e o rótulo some. Só transform/opacity: não força relayout durante a rolagem.
+     O alvo de toque é o item inteiro (≥ 50px de altura visível × 1/5 da largura). */
+  .tabbar {
+    position: fixed; inset-inline: 0; bottom: 0; z-index: 30;
+    display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
+    padding-bottom: env(safe-area-inset-bottom);
+    border-top: 1px solid rgb(var(--border) / .6);
+    background: rgb(var(--surface) / .9);
+    -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+    transform: translate3d(0, 0, 0);
+    transition: transform 250ms cubic-bezier(.2, .8, .2, 1);
+  }
+  .tabbar[data-compact] { transform: translate3d(0, 14px, 0); }
+  .tabbar-item {
+    position: relative; height: 64px; min-width: 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 3px; padding-top: 7px;
+    font-size: 10.5px; font-weight: 500; line-height: 1;
+    -webkit-tap-highlight-color: transparent; touch-action: manipulation; user-select: none;
+  }
+  .tabbar-icon {
+    display: grid; place-items: center; width: 52px; height: 30px; border-radius: 9999px;
+    transition: transform 250ms cubic-bezier(.2, .8, .2, 1), background-color 200ms ease-out;
+  }
+  .tabbar-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: opacity 180ms ease-out, transform 250ms cubic-bezier(.2, .8, .2, 1); }
+  .tabbar[data-compact] .tabbar-icon { transform: translate3d(0, 3px, 0) scale(.88); }
+  .tabbar[data-compact] .tabbar-label { opacity: 0; transform: translate3d(0, 6px, 0); }
+  /* resposta ao toque */
+  .tabbar-item:active .tabbar-icon { transform: scale(.9); transition-duration: 90ms; }
+  .tabbar[data-compact] .tabbar-item:active .tabbar-icon { transform: translate3d(0, 3px, 0) scale(.8); }
+
+  /* Menu que empurra a tela. --p (0 → 1) vem de usePushDrawer; --dw = largura do menu (78% da tela, até 320px). */
+  .shell { --p: 0; --sy: 0; --dw: min(78vw, 320px); }
+  .drawer {
+    position: fixed; inset-block: 0; left: 0; z-index: 40; width: var(--dw);
+    transform: translate3d(calc((var(--p) - 1) * 30%), 0, 0); /* entra um pouco mais devagar que o conteúdo (profundidade) */
+    opacity: calc(.4 + var(--p) * .6);
+  }
+  /* Fechado: fora da tela (inert no JSX tira do foco). Não usar visibility: herdada com transition-all, atrasa o foco. */
+  .shell:not([data-drawer]) .drawer { transform: translate3d(-101%, 0, 0); }
+  .shell-scrim { position: absolute; inset: 0; z-index: 60; background: #000; opacity: calc(var(--p) * .38); -webkit-tap-highlight-color: transparent; }
+  @media (max-width: 1023.98px) {
+    /* Aberto/arrastando: o conteúdo vira uma "folha" fixa, guarda a rolagem (--sy) e desliza para a direita. */
+    .shell[data-drawer] .shell-push {
+      position: fixed; inset: 0; z-index: 45; overflow: hidden;
+      background: rgb(var(--bg));
+      transform: translate3d(calc(var(--p) * var(--dw)), 0, 0);
+      border-radius: calc(var(--p) * 22px);
+      box-shadow: -10px 0 40px -6px rgb(0 0 0 / .5);
+      will-change: transform;
+    }
+    .shell[data-drawer] .shell-push-main { transform: translate3d(0, calc(var(--sy) * -1px), 0); }
+    .shell[data-drawer]:not([data-dragging]) .shell-push { transition: transform 320ms cubic-bezier(.2, .8, .2, 1), border-radius 320ms cubic-bezier(.2, .8, .2, 1); }
+    .shell[data-drawer]:not([data-dragging]) .drawer { transition: transform 320ms cubic-bezier(.2, .8, .2, 1), opacity 320ms ease-out; }
+    .shell[data-drawer]:not([data-dragging]) .shell-scrim { transition: opacity 320ms ease-out; }
+  }
 }
 
 @layer utilities {
