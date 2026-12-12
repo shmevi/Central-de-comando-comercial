@@ -7,6 +7,8 @@ import { prefetchIdle, prefetchRoute } from '@/app/routes';
 import { useCompactOnScroll } from './useCompactOnScroll';
 import { usePushDrawer } from './usePushDrawer';
 import { NetStatus } from './NetStatus';
+import { MusicProvider } from '@/features/music/music';
+import { MiniPlayer, MusicButton } from '@/features/music/MiniPlayer';
 
 /** Pré-carrega código e dados da tela quando a pessoa aponta para o link (antes do clique). */
 const intent = (to: string) => ({ onMouseEnter: () => prefetchRoute(to), onFocus: () => prefetchRoute(to), onTouchStart: () => prefetchRoute(to) });
@@ -112,6 +114,10 @@ function ThemeToggle() {
 }
 
 export function AppShell() {
+  return <MusicProvider><Shell /></MusicProvider>;
+}
+
+function Shell() {
   useAppIcon(); // logo personalizada também na aba e no atalho da tela inicial
   React.useEffect(() => { prefetchIdle(); }, []); // código das telas leves, com o navegador ocioso
   const loc = useLocation();
@@ -178,7 +184,7 @@ export function AppShell() {
               </span>
             )}
           </div>
-          <div className="flex items-center gap-1"><GlobalSearch /><ScopeSelect /><ThemeToggle /></div>
+          <div className="flex items-center gap-1"><MusicButton /><GlobalSearch /><ScopeSelect /><ThemeToggle /></div>
         </header>
         <NetStatus />
         <main id="conteudo" className="shell-push-main mx-auto w-full max-w-7xl flex-1 px-4 pb-28 pt-6 sm:px-6 lg:px-8 lg:pb-12 lg:pt-8">
@@ -200,6 +206,7 @@ export function AppShell() {
             <span className="tabbar-icon" aria-hidden><Menu size={21} /></span><span className="tabbar-label">Mais</span>
           </button>
         </nav>
+        <MiniPlayer />
         </div>
         {/* Conteúdo empurrado: escurece levemente e um toque fecha o menu. */}
         {drawer.active && <div className="shell-scrim lg:hidden" aria-hidden onClick={drawer.hide} />}

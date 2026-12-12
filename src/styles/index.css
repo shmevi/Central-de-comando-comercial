@@ -105,6 +105,19 @@
   .tabbar-item:active .tabbar-icon { transform: scale(.9); transition-duration: 90ms; }
   .tabbar[data-compact] .tabbar-item:active .tabbar-icon { transform: translate3d(0, 3px, 0) scale(.8); }
 
+  /* Música (features/music): ícone do topo vira barrinhas animadas enquanto toca. */
+  .eq { display: flex; align-items: flex-end; gap: 2px; height: 14px; }
+  .eq i { display: block; width: 3px; height: 100%; border-radius: 2px; background: currentColor; transform-origin: bottom; animation: eq 1s ease-in-out infinite; }
+  .eq i:nth-child(2) { animation-delay: -.35s; } .eq i:nth-child(3) { animation-delay: -.7s; }
+  @keyframes eq { 0%, 100% { transform: scaleY(.35); } 50% { transform: scaleY(1); } }
+  @media (prefers-reduced-motion: reduce) { .eq i { animation: none; transform: scaleY(.7); } }
+  .music-range { -webkit-appearance: none; appearance: none; height: 20px; background: transparent; cursor: pointer; }
+  .music-range::-webkit-slider-runnable-track { height: 4px; border-radius: 9999px; background: linear-gradient(to right, rgb(var(--gold-300)) var(--pct, 0%), rgb(var(--border)) var(--pct, 0%)); }
+  .music-range::-moz-range-track { height: 4px; border-radius: 9999px; background: linear-gradient(to right, rgb(var(--gold-300)) var(--pct, 0%), rgb(var(--border)) var(--pct, 0%)); }
+  .music-range::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; margin-top: -5px; border-radius: 9999px; background: rgb(var(--gold-300)); }
+  .music-range::-moz-range-thumb { width: 14px; height: 14px; border: 0; border-radius: 9999px; background: rgb(var(--gold-300)); }
+  .music-range:disabled { cursor: default; opacity: .6; }
+
   /* Menu que empurra a tela. --p (0 → 1) vem de usePushDrawer; --dw = largura do menu (78% da tela, até 320px). */
   .shell { --p: 0; --sy: 0; --dw: min(78vw, 320px); }
   .drawer {
