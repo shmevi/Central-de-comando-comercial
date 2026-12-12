@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { BaseEntity, Collection } from '@/domain/types';
 import { RECENT_LIMIT, Repository, RepositoryError, type ListOptions } from './repository';
 import { supabase } from './supabaseClient';
+import { isNetworkError } from './net';
 
 /** Menor que o max_rows padrão do Supabase (1000), para a última página nunca ser cortada. */
 export const PAGE_SIZE = 500;
@@ -39,7 +40,8 @@ const strip = (o: Record<string, unknown>, extra: string[] = []) => {
 export class SupabaseRepository<T extends BaseEntity> implements Repository<T> {
   constructor(private table: Collection, private client: () => SupabaseClient = supabase) {}
   private fail(e: PgError, action: string): never {
-    console.error(`[supabase:${this.table}] ${action}`, e);
+    // sem sinal é esperado (modo offline): registra só como aviso
+    (isNetworkError(e) ? console.warn : console.error)(`[supabase:${this.table}] ${action}`, e);
     throw new RepositoryError(friendlyDbError(e, action), e);
   }
   /**

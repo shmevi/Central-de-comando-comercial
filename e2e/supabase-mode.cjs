@@ -40,7 +40,9 @@ function notionRead() {
   } };
 }
 function userFromAuth(h) { try { return JSON.parse(Buffer.from(h.split(' ')[1].split('.')[1], 'base64url').toString()).sub; } catch { return null; } }
+let offline = false;
 async function handle(route) {
+  if (offline) return route.abort('internetdisconnected');
   const req = route.request(); const url = new URL(req.url()); const method = req.method();
   const json = (status, body) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
   calls.push(`${method} ${url.pathname}`);
@@ -228,6 +230,23 @@ async function handle(route) {
   ok(await p.locator('[role="log"] >> text=Olá! Te mando a grade.').waitFor({ timeout: 5000 }).then(() => true, () => false) && wa.sent.length === 1, 'Supabase: mensagem enviada pela função');
   ok(waCalls.includes('read') && !Object.keys(db).some((t) => /wa_|whats/.test(t)), 'Supabase: marca como lida e não grava mensagens em tabela');
   await p.goto(BASE + '/'); await p.waitForSelector('#quick-note');
+
+  // sem sinal (servidor inacessível): abre com a cópia do aparelho, guarda alterações e envia ao voltar
+  offline = true;
+  await p.reload(); await p.waitForSelector('#quick-note', { timeout: 15000 });
+  ok(await p.locator('text=1 anotação hoje').waitFor({ timeout: 8000 }).then(() => true, () => false), 'offline: abre e mostra os dados salvos no aparelho');
+  ok(await p.locator('[role=status]:has-text("Sem conexão"), [role=status]:has-text("não está chegando ao servidor")').first().waitFor({ timeout: 25000 }).then(() => true, () => false), 'offline: aviso de sem conexão aparece');
+  await p.fill('#quick-note', 'Nota sem sinal'); await p.click('button[aria-label="Salvar anotação"]');
+  ok(await p.locator('text=2 anotações hoje').waitFor({ timeout: 5000 }).then(() => true, () => false), 'offline: nova anotação aparece na hora');
+  ok(!(db.notes || []).some((t) => t.text === 'Nota sem sinal'), 'offline: nada chega ao banco enquanto não há conexão');
+  offline = false;
+  await p.click('button:has-text("Tentar de novo")');
+  ok(await p.waitForFunction(() => true).then(async () => { for (let i = 0; i < 40; i++) { if ((db.notes || []).some((t) => t.text === 'Nota sem sinal')) return true; await p.waitForTimeout(250); } return false; }), 'conexão volta: anotação feita sem sinal é enviada ao banco');
+  const sent = (db.notes || []).filter((t) => t.text === 'Nota sem sinal');
+  ok(sent.length === 1 && /^[0-9a-f-]{36}$/.test(sent[0].id), 'enviada uma única vez, com o id criado no aparelho');
+  ok(await p.locator('[role=status]:has-text("Sem conexão")').waitFor({ state: 'detached', timeout: 8000 }).then(() => true, () => false), 'aviso some quando a conexão volta');
+  await p.reload(); await p.waitForSelector('text=2 anotações hoje', { timeout: 10000 });
+  ok(true, 'após recarregar com conexão, os dados vêm do banco');
 
   // sessão persiste entre recargas; sair volta para o login
   await p.click('button:has-text("Sair")'); await p.waitForSelector('text=Entre para continuar');
