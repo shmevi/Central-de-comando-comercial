@@ -1,7 +1,7 @@
 /**
  * Ícone do app (aba do navegador e atalho na tela inicial) = logo enviada em Configurações → Identidade visual.
  *
- * - Sem logo personalizada: ficam os ícones padrão (monograma CP) do index.html e de /manifest.webmanifest.
+ * - Ícones fixos (index.html, /manifest.webmanifest, public/icons) = logo da CPPEM, gerados com a mesma regra daqui.
  * - Com logo: gera ícones quadrados PNG a partir dela (fundo escuro, logo centralizada com margem) e troca:
  *   o favicon, o apple-touch-icon (iPhone/iPad) e o manifesto (Android/Chrome), que passa a ser um manifesto
  *   gerado aqui mesmo (blob:, permitido pela CSP em manifest-src) com os ícones da logo.
@@ -27,18 +27,35 @@ export function backgroundFor(img: HTMLImageElement): string {
   } catch { return BG; }
 }
 
+/** Recorte da parte visível da logo (sem a margem transparente que muitas imagens trazem). */
+type Box = { x: number; y: number; w: number; h: number };
+export function visibleBox(img: HTMLImageElement): Box {
+  const full = { x: 0, y: 0, w: img.naturalWidth, h: img.naturalHeight };
+  try {
+    const c = document.createElement('canvas'); c.width = full.w; c.height = full.h;
+    const g = c.getContext('2d', { willReadFrequently: true }); if (!g) return full;
+    g.drawImage(img, 0, 0);
+    const d = g.getImageData(0, 0, full.w, full.h).data;
+    let x0 = full.w, y0 = full.h, x1 = -1, y1 = -1;
+    for (let y = 0; y < full.h; y++) for (let x = 0; x < full.w; x++) {
+      if (d[(y * full.w + x) * 4 + 3] > 8) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    }
+    return x1 < 0 ? full : { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
+  } catch { return full; }
+}
+
 /** Desenha a imagem centralizada num quadrado; `pad` = margem (fração do lado). */
-function squarePng(img: HTMLImageElement, size: number, pad: number, bg = BG): string {
+function squarePng(img: HTMLImageElement, size: number, pad: number, bg = BG, box: Box = { x: 0, y: 0, w: img.naturalWidth, h: img.naturalHeight }): string {
   const c = document.createElement('canvas');
   c.width = c.height = size;
   const g = c.getContext('2d');
   if (!g) throw new Error('canvas indisponível');
   g.fillStyle = bg; g.fillRect(0, 0, size, size);
-  const box = size * (1 - 2 * pad);
-  const k = Math.min(box / img.naturalWidth, box / img.naturalHeight);
-  const w = img.naturalWidth * k, h = img.naturalHeight * k;
+  const side = size * (1 - 2 * pad);
+  const k = Math.min(side / box.w, side / box.h);
+  const w = box.w * k, h = box.h * k;
   g.imageSmoothingQuality = 'high';
-  g.drawImage(img, (size - w) / 2, (size - h) / 2, w, h);
+  g.drawImage(img, box.x, box.y, box.w, box.h, (size - w) / 2, (size - h) / 2, w, h);
   return c.toDataURL('image/png');
 }
 
@@ -63,12 +80,13 @@ let defaults: HTMLLinkElement[] | null = null;
 export async function buildIcons(src: string) {
   const img = await loadImage(src);
   const bg = backgroundFor(img);
+  const box = visibleBox(img);
   return {
-    favicon: squarePng(img, 64, 0.06, bg),
-    apple: squarePng(img, 180, 0.1, bg), // o iPhone arredonda os cantos sozinho: quadrado cheio, sem borda
-    i192: squarePng(img, 192, 0.1, bg),
-    i512: squarePng(img, 512, 0.1, bg),
-    maskable: squarePng(img, 512, 0.2, bg), // zona segura do Android (recorte em círculo)
+    favicon: squarePng(img, 64, 0.06, bg, box),
+    apple: squarePng(img, 180, 0.1, bg, box), // o iPhone arredonda os cantos sozinho: quadrado cheio, sem borda
+    i192: squarePng(img, 192, 0.1, bg, box),
+    i512: squarePng(img, 512, 0.1, bg, box),
+    maskable: squarePng(img, 512, 0.2, bg, box), // zona segura do Android (recorte em círculo)
   };
 }
 
