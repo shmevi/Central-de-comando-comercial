@@ -137,7 +137,7 @@ function QuoteCard({ date }: { date: string }) {
   const [offset, setOffset] = React.useState(0);
   React.useEffect(() => setOffset(0), [date]);
   const q = quoteOfDay(date, offset);
-  const text = `“${q.text}” — ${q.author}`;
+  const text = `“${q.text}”${q.original ? `\n(${q.original})` : ''}\n— ${q.author}`;
   async function share() {
     try {
       if (navigator.share) { await navigator.share({ text }); return; }
@@ -151,6 +151,7 @@ function QuoteCard({ date }: { date: string }) {
       <figure className="mt-4">
         <span aria-hidden className="block h-6 font-quote text-[56px] leading-[.6] text-gold">“</span>
         <blockquote className="font-quote text-[22px] italic leading-snug text-fg sm:text-2xl" aria-live="polite">{q.text}</blockquote>
+        {q.original && <p lang="en" className="mt-2 text-[13px] italic leading-snug text-muted">“{q.original}”</p>}
         <figcaption className="mt-2.5 text-sm text-muted">— {q.author}{q.source ? `, ${q.source}` : ''}</figcaption>
       </figure>
       <div className="mt-4 flex gap-2">

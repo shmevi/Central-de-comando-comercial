@@ -14,5 +14,9 @@ describe('frase do dia', () => {
   it('toda frase tem texto e autor, sem repetição', () => {
     expect(QUOTES.every((q) => q.text.trim() && q.author.trim())).toBe(true);
     expect(new Set(QUOTES.map((q) => q.text)).size).toBe(QUOTES.length);
+    expect(QUOTES.length).toBeGreaterThanOrEqual(150);
+  });
+  it('original (quando há) não repete a tradução', () => {
+    expect(QUOTES.filter((q) => q.original).every((q) => q.original!.trim() && q.original !== q.text)).toBe(true);
   });
 });
