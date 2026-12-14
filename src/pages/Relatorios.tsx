@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { Link } from 'react-router-dom';
 import {
-  AlertTriangle, ArrowDownRight, ArrowUpRight, BookOpen, CalendarClock, ChevronLeft, ChevronRight, Copy, Download, GraduationCap,
+  AlertTriangle, ArrowDownRight, ClipboardPaste, ArrowUpRight, BookOpen, CalendarClock, ChevronLeft, ChevronRight, Copy, Download, GraduationCap,
   Info, MessageSquare, NotebookPen, Phone, Plus, Send, Sparkles, Star, Timer, Trash2, Trophy, UserSearch, Users,
 } from 'lucide-react';
 import { useCollection } from '@/data/store';
@@ -20,6 +20,8 @@ import {
 import type { ReportEntry, ReportEntryKind } from '@/domain/types';
 import { TeamAverages } from '@/features/reports/TeamAverages';
 import { cn } from '@/lib/utils';
+import { Dialog } from '@/components/ui/dialog';
+import { PASTE_PROMPT, parseImport } from '@/features/gpt/text';
 
 const DASH = <span className="text-muted">—</span>;
 const int = (v: number) => Math.round(v).toLocaleString('pt-BR');
@@ -89,6 +91,42 @@ const GROUP_TITLE: Record<ReportEntryKind, string> = {
 };
 const ORDER: ReportEntryKind[] = ['conquista', 'destaque', 'pendencia', 'prioridade', 'anotacao'];
 
+/** Importar do ChatGPT (sem integração): copia o pedido, cola a resposta, grava tudo de uma vez. */
+function ImportDialog({ open, onOpenChange, dateFor }: { open: boolean; onOpenChange: (o: boolean) => void; dateFor: (k: ReportEntryKind) => string }) {
+  const col = useCollection('report_entries');
+  const toast = useToast();
+  const [raw, setRaw] = React.useState('');
+  const [busy, setBusy] = React.useState(false);
+  const { lines } = parseImport(raw);
+  const count = (k: ReportEntryKind) => lines.filter((l) => l.kind === k).length;
+  async function save() {
+    setBusy(true);
+    try {
+      for (const l of lines) await col.create({ date: dateFor(l.kind), kind: l.kind, text: l.text, institution_id: null });
+      toast(`${lines.length} ${lines.length === 1 ? 'registro importado' : 'registros importados'}.`); setRaw(''); onOpenChange(false);
+    } catch (e) { toast((e as Error).message, 'erro'); } finally { setBusy(false); }
+  }
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange} title="Importar do ChatGPT" description="Conte o dia ao ChatGPT e cole aqui a resposta."
+      footer={<>
+        <Button variant="ghost" onClick={() => onOpenChange(false)}>Cancelar</Button>
+        <Button disabled={!lines.length || busy} onClick={save}>Gravar {lines.length || ''} {lines.length === 1 ? 'registro' : 'registros'}</Button>
+      </>}>
+      <div className="space-y-3">
+        <p className="text-sm"><b>1.</b> Copie o pedido, cole no ChatGPT e escreva (ou fale) o que aconteceu.</p>
+        <Button variant="secondary" size="sm" onClick={() => navigator.clipboard.writeText(PASTE_PROMPT).then(() => toast('Pedido copiado. Cole no ChatGPT.'), () => toast('Não foi possível copiar.', 'erro'))}><Copy size={14} />Copiar pedido para o ChatGPT</Button>
+        <label htmlFor="importar-chatgpt" className="block text-sm"><b>2.</b> Cole aqui a resposta dele:</label>
+        <textarea id="importar-chatgpt" className="field min-h-[140px] text-sm" value={raw} onChange={(e) => setRaw(e.target.value)} placeholder={'Conquista: 12 matrículas na campanha de Natal\nPendência: retornar leads de sexta'} />
+        {raw.trim() && (
+          <p className="text-xs text-muted" aria-live="polite">
+            {lines.length ? KINDS.filter((k) => count(k.value)).map((k) => `${count(k.value)} ${k.label.toLowerCase()}`).join(' · ') : 'Nenhuma linha reconhecida. Use o formato “Tipo: texto”.'}
+          </p>
+        )}
+      </div>
+    </Dialog>
+  );
+}
+
 /** Diário de bordo: um campo só, com o tipo escolhido acima. */
 function Logbook({ s, r, today }: { s: Summary; r: Range; today: string }) {
   const col = useCollection('report_entries');
@@ -98,7 +136,9 @@ function Logbook({ s, r, today }: { s: Summary; r: Range; today: string }) {
   const k = KINDS.find((x) => x.value === kind)!;
   const nextMon = nextMondayAfter(r, today);
   // Entradas novas: no dia escolhido; em períodos maiores, hoje (ou o último dia do período, se já passou).
-  const date = kind === 'prioridade' ? nextMon : r.kind === 'dia' ? r.start : today < r.start ? r.start : today > r.end ? r.end : today;
+  const dateFor = (k: ReportEntryKind) => (k === 'prioridade' ? nextMon : r.kind === 'dia' ? r.start : today < r.start ? r.start : today > r.end ? r.end : today);
+  const date = dateFor(kind);
+  const [importing, setImporting] = React.useState(false);
   async function add(e: React.FormEvent) {
     e.preventDefault();
     const v = text.trim(); if (!v) return;
@@ -107,7 +147,9 @@ function Logbook({ s, r, today }: { s: Summary; r: Range; today: string }) {
   const groups = ORDER.filter((g) => s.entries[g].length);
   return (
     <Card>
-      <CardHeader title="Diário de bordo" icon={<BookOpen size={16} />} subtitle={kind === 'prioridade' ? `Vale para a semana de ${fmtDate(nextMon)}` : `Novos registros em ${fmtDate(date)}`} />
+      <CardHeader title="Diário de bordo" icon={<BookOpen size={16} />} subtitle={kind === 'prioridade' ? `Vale para a semana de ${fmtDate(nextMon)}` : `Novos registros em ${fmtDate(date)}`}
+        action={<Button variant="ghost" size="sm" onClick={() => setImporting(true)} aria-label="Importar do ChatGPT"><ClipboardPaste size={14} />Importar</Button>} />
+      <ImportDialog open={importing} onOpenChange={setImporting} dateFor={dateFor} />
       <div className="space-y-4 p-5 pt-4">
         <form onSubmit={add} className="space-y-2">
           <div role="radiogroup" aria-label="Tipo de registro" className="flex flex-wrap gap-1.5">
