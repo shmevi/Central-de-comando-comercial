@@ -1,112 +1,162 @@
 import * as React from 'react';
-import { AlertTriangle, CalendarClock, FileDown, FileSpreadsheet, NotebookPen, Plus, Sparkles, Star, Timer, Trash2, Trophy } from 'lucide-react';
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { Link } from 'react-router-dom';
+import {
+  AlertTriangle, ArrowDownRight, ArrowUpRight, BookOpen, CalendarClock, ChevronLeft, ChevronRight, Copy, Download, GraduationCap,
+  Info, MessageSquare, NotebookPen, Phone, Plus, Send, Sparkles, Star, Timer, Trash2, Trophy, UserSearch, Users,
+} from 'lucide-react';
 import { useCollection } from '@/data/store';
 import { useNow, useInstitutions } from '@/app/hooks';
 import { useScope } from '@/app/scope';
-import { PageHeader, Segmented, Loading, Card, CardHeader, Stat } from '@/components/ui/misc';
+import { PageHeader, Segmented, Loading, Card, CardHeader, Progress } from '@/components/ui/misc';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/toast';
-import { DateNav } from '@/components/ui/date-nav';
-import { addDays, fmtDate, fmtDuration, fmtLongDate } from '@/lib/time';
+import { fmtBRL, fmtPct } from '@/lib/metrics';
+import { fmtDate, fmtDuration } from '@/lib/time';
+import { download, toCSV, toPDF } from '@/features/reports/build';
 import {
-  buildDaily, buildWeekly, dailyRows, weeklyRows, download, toCSV, toPDF, weeklySeries, DAILY_SECTIONS, WEEKLY_SECTIONS,
-} from '@/features/reports/build';
+  PERIODS, SUMMARY_SECTIONS, buildSummary, nextMondayAfter, periodRanges, readings, shiftPeriod, summaryRows, whatsappText,
+  type PeriodKind, type Range, type Reading, type Summary,
+} from '@/features/reports/summary';
 import type { ReportEntry, ReportEntryKind } from '@/domain/types';
 import { TeamAverages } from '@/features/reports/TeamAverages';
 import { cn } from '@/lib/utils';
 
-/** Entradas manuais (conquistas, destaques, pendências, prioridades), gravadas em report_entries. */
-function EntryList({ entries, kind, date, label, placeholder, readOnlyDates }: {
-  entries: ReportEntry[]; kind: ReportEntryKind; date: string; label: string; placeholder: string; readOnlyDates?: boolean;
-}) {
+const DASH = <span className="text-muted">—</span>;
+const int = (v: number) => Math.round(v).toLocaleString('pt-BR');
+
+/** Variação vs período anterior: seta + percentual (ou p.p. para taxas). */
+function Delta({ cur, prev, pp }: { cur: number | null | undefined; prev: number | null | undefined; pp?: boolean }) {
+  if (cur == null || prev == null || (!pp && prev === 0)) return null;
+  const d = pp ? (cur - prev) * 100 : (cur / prev - 1) * 100;
+  if (Math.abs(d) < 0.5) return <span className="text-[11px] text-muted">= anterior</span>;
+  const up = d > 0;
+  return (
+    <span className={cn('inline-flex items-center gap-0.5 text-[11px] font-semibold tabular-nums', up ? 'text-success' : 'text-orange')}>
+      {up ? <ArrowUpRight size={12} aria-hidden /> : <ArrowDownRight size={12} aria-hidden />}
+      <span className="sr-only">{up ? 'Alta de' : 'Queda de'}</span>
+      {Math.abs(d).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}{pp ? ' p.p.' : '%'}
+    </span>
+  );
+}
+
+function Kpi({ label, value, hint, delta }: { label: string; value: React.ReactNode; hint?: React.ReactNode; delta?: React.ReactNode }) {
+  return (
+    <div className="card min-w-0 p-4">
+      <div className="text-xs font-medium text-muted">{label}</div>
+      <div className="mt-1.5 truncate font-display text-[clamp(20px,5.4vw,30px)] font-bold leading-tight tabular-nums">{value}</div>
+      <div className="mt-1 flex min-h-[16px] flex-wrap items-center gap-x-2 text-[11px] text-muted">{delta}{hint && <span>{hint}</span>}</div>
+    </div>
+  );
+}
+
+/** Linha de operação: ícone, nome, número e detalhe; com `to`, leva para a página de origem. */
+function OpRow({ to, icon, label, value, detail, children }: { to?: string; icon: React.ReactNode; label: string; value: React.ReactNode; detail?: React.ReactNode; children?: React.ReactNode }) {
+  const body = <>
+    <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-surface-2 text-muted" aria-hidden>{icon}</span>
+    <span className="min-w-0 flex-1">
+      <span className="flex items-baseline justify-between gap-2">
+        <span className="text-sm font-medium">{label}</span>
+        <span className="font-semibold tabular-nums">{value}</span>
+      </span>
+      {detail && <span className="block text-[11px] text-muted">{detail}</span>}
+      {children}
+    </span>
+  </>;
+  return (
+    <li>
+      {to ? (
+        <Link to={to} className="flex items-center gap-3 rounded-xl px-3 py-2.5 transition hover:bg-surface-2">{body}<ChevronRight size={14} className="shrink-0 text-muted" aria-hidden /></Link>
+      ) : <div className="flex items-center gap-3 px-3 py-2.5 pr-[2.15rem]">{body}</div>}
+    </li>
+  );
+}
+
+const TONE: Record<Reading['tone'], { icon: React.ReactNode; cls: string }> = {
+  bom: { icon: <ArrowUpRight size={14} />, cls: 'text-success bg-success/10' },
+  atencao: { icon: <AlertTriangle size={14} />, cls: 'text-orange bg-orange/10' },
+  info: { icon: <Info size={14} />, cls: 'text-gold bg-gold-300/10' },
+};
+
+const KINDS: { value: ReportEntryKind; label: string; icon: React.ReactNode; placeholder: string }[] = [
+  { value: 'conquista', label: 'Conquista', icon: <Trophy size={14} />, placeholder: 'Ex.: 5 matrículas fechadas na UNICIVE' },
+  { value: 'destaque', label: 'Destaque', icon: <Star size={14} />, placeholder: 'Algo que merece destaque…' },
+  { value: 'pendencia', label: 'Pendência', icon: <CalendarClock size={14} />, placeholder: 'O que ficou para depois…' },
+  { value: 'prioridade', label: 'Prioridade', icon: <Sparkles size={14} />, placeholder: 'Prioridade da próxima semana…' },
+  { value: 'anotacao', label: 'Anotação', icon: <NotebookPen size={14} />, placeholder: 'Contexto, aprendizado, lembrete…' },
+];
+const GROUP_TITLE: Record<ReportEntryKind, string> = {
+  conquista: 'Conquistas', destaque: 'Destaques', pendencia: 'Pendências', prioridade: 'Prioridades da próxima semana', anotacao: 'Anotações',
+};
+const ORDER: ReportEntryKind[] = ['conquista', 'destaque', 'pendencia', 'prioridade', 'anotacao'];
+
+/** Diário de bordo: um campo só, com o tipo escolhido acima. */
+function Logbook({ s, r, today }: { s: Summary; r: Range; today: string }) {
   const col = useCollection('report_entries');
   const toast = useToast();
+  const [kind, setKind] = React.useState<ReportEntryKind>('conquista');
   const [text, setText] = React.useState('');
-  const id = `entrada-${kind}`;
+  const k = KINDS.find((x) => x.value === kind)!;
+  const nextMon = nextMondayAfter(r, today);
+  // Entradas novas: no dia escolhido; em períodos maiores, hoje (ou o último dia do período, se já passou).
+  const date = kind === 'prioridade' ? nextMon : r.kind === 'dia' ? r.start : today < r.start ? r.start : today > r.end ? r.end : today;
   async function add(e: React.FormEvent) {
     e.preventDefault();
     const v = text.trim(); if (!v) return;
-    try { await col.create({ date, kind, text: v, institution_id: null }); setText(''); toast('Registrado.'); } catch (er) { toast((er as Error).message, 'erro'); }
+    try { await col.create({ date, kind, text: v, institution_id: null }); setText(''); toast('Registrado no diário de bordo.'); } catch (er) { toast((er as Error).message, 'erro'); }
   }
+  const groups = ORDER.filter((g) => s.entries[g].length);
   return (
-    <div className="space-y-2">
-      {entries.length > 0 && (
-        <ul className="space-y-1.5 text-sm">
-          {entries.map((en) => (
-            <li key={en.id} className="panel flex items-start gap-2 px-3 py-2">
-              <span className="min-w-0 flex-1 whitespace-pre-wrap break-words">{en.text}</span>
-              {readOnlyDates && <span className="text-xs text-muted">{fmtDate(en.date)}</span>}
-              <button type="button" className="text-muted hover:text-danger" aria-label={`Excluir: ${en.text}`} onClick={() => col.remove(en.id).catch((er) => toast(er.message, 'erro'))}><Trash2 size={14} /></button>
-            </li>
-          ))}
-        </ul>
-      )}
-      <form onSubmit={add} className="flex gap-2">
-        <label htmlFor={id} className="sr-only">{label}</label>
-        <input id={id} className="field" value={text} onChange={(e) => setText(e.target.value)} placeholder={placeholder} maxLength={4000} />
-        <Button type="submit" variant="secondary" size="icon" className="h-10 w-10 shrink-0" aria-label={label}><Plus size={16} /></Button>
-      </form>
-    </div>
-  );
-}
-
-/** Anotação final do dia: um texto por dia (cria, atualiza ou apaga se ficar vazio). */
-function FinalNote({ date, current }: { date: string; current: ReportEntry | null }) {
-  const col = useCollection('report_entries');
-  const toast = useToast();
-  const [text, setText] = React.useState(current?.text ?? '');
-  React.useEffect(() => { setText(current?.text ?? ''); }, [current?.id, current?.text, date]);
-  const dirty = text.trim() !== (current?.text ?? '');
-  async function save() {
-    const v = text.trim();
-    try {
-      if (current && !v) await col.remove(current.id);
-      else if (current) await col.update(current.id, { text: v });
-      else if (v) await col.create({ date, kind: 'anotacao', text: v, institution_id: null });
-      toast('Anotação final salva.');
-    } catch (er) { toast((er as Error).message, 'erro'); }
-  }
-  return (
-    <div className="space-y-2">
-      <label htmlFor="anotacao-final" className="sr-only">Anotação final do dia</label>
-      <textarea id="anotacao-final" className="field min-h-[96px]" value={text} onChange={(e) => setText(e.target.value)} maxLength={4000} placeholder="Como foi o dia? Aprendizados, contexto para amanhã…" />
-      <div className="flex justify-end"><Button size="sm" variant="secondary" disabled={!dirty} onClick={save}>Salvar anotação</Button></div>
-    </div>
-  );
-}
-
-function Section({ title, icon, children, subtitle, className }: { title: string; icon: React.ReactNode; children: React.ReactNode; subtitle?: string; className?: string }) {
-  return (
-    <Card className={className}>
-      <CardHeader title={title} icon={icon} subtitle={subtitle} />
-      <div className="p-5 pt-4">{children}</div>
+    <Card>
+      <CardHeader title="Diário de bordo" icon={<BookOpen size={16} />} subtitle={kind === 'prioridade' ? `Vale para a semana de ${fmtDate(nextMon)}` : `Novos registros em ${fmtDate(date)}`} />
+      <div className="space-y-4 p-5 pt-4">
+        <form onSubmit={add} className="space-y-2">
+          <div role="radiogroup" aria-label="Tipo de registro" className="flex flex-wrap gap-1.5">
+            {KINDS.map((o) => (
+              <button key={o.value} type="button" role="radio" aria-checked={kind === o.value} onClick={() => setKind(o.value)}
+                className={cn('inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition',
+                  kind === o.value ? 'border-gold-300/60 bg-gold-300/10 text-fg' : 'border-border/70 text-muted hover:text-fg')}>
+                {o.icon}{o.label}
+              </button>
+            ))}
+          </div>
+          <div className="flex gap-2">
+            <label htmlFor="diario-bordo" className="sr-only">Texto do registro ({k.label.toLowerCase()})</label>
+            <input id="diario-bordo" className="field" value={text} onChange={(e) => setText(e.target.value)} placeholder={k.placeholder} maxLength={4000} />
+            <Button type="submit" size="icon" className="h-10 w-10 shrink-0" aria-label={`Registrar ${k.label.toLowerCase()}`}><Plus size={16} /></Button>
+          </div>
+        </form>
+        {groups.length === 0 ? (
+          <p className="text-sm text-muted">Nada registrado neste período.</p>
+        ) : groups.map((g) => (
+          <section key={g} aria-label={GROUP_TITLE[g]}>
+            <h3 className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted">{KINDS.find((x) => x.value === g)!.icon}{GROUP_TITLE[g]}</h3>
+            <ul className="space-y-1.5 text-sm">
+              {s.entries[g].map((en: ReportEntry) => (
+                <li key={en.id} className="panel flex items-start gap-2 px-3 py-2">
+                  <span className="min-w-0 flex-1 whitespace-pre-wrap break-words">{en.text}</span>
+                  {r.kind !== 'dia' && g !== 'prioridade' && <span className="shrink-0 text-xs text-muted">{fmtDate(en.date).slice(0, 5)}</span>}
+                  <button type="button" className="text-muted hover:text-danger" aria-label={`Excluir: ${en.text}`} onClick={() => col.remove(en.id).catch((er) => toast(er.message, 'erro'))}><Trash2 size={14} /></button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
+      </div>
     </Card>
   );
 }
 
-function RoutineChart({ date, blocks }: { date: string; blocks: Parameters<typeof weeklySeries>[1] }) {
-  const series = weeklySeries(date, blocks);
+/** Menu "Exportar" (select nativo por cima do botão: abre a lista do sistema no celular). */
+function ExportMenu({ onPick, disabled }: { onPick: (v: 'pdf' | 'csv') => void; disabled?: boolean }) {
   return (
-    <Section title="Horas de rotina concluídas" icon={<Timer size={16} />} subtitle="Dias sem rotina gerada aparecem como “não preenchido”">
-      <div className="h-48" role="img" aria-label={`Horas concluídas por dia: ${series.map((s) => `${s.label} ${s.hours ?? 'não preenchido'}`).join(', ')}`}>
-        <ResponsiveContainer width="100%" height="100%">
-          <BarChart data={series} margin={{ top: 8, right: 4, left: -20, bottom: 0 }} barCategoryGap="30%">
-            <CartesianGrid vertical={false} stroke="rgb(var(--border))" strokeDasharray="0" />
-            <XAxis dataKey="label" tickLine={false} axisLine={false} tick={{ fill: 'rgb(var(--muted))', fontSize: 12 }} />
-            <YAxis tickLine={false} axisLine={false} tick={{ fill: 'rgb(var(--muted))', fontSize: 12 }} allowDecimals={false} domain={[0, 9]} />
-            <Tooltip cursor={{ fill: 'rgb(var(--surface-2))' }} contentStyle={{ background: 'rgb(var(--surface-2))', border: '1px solid rgb(var(--border))', borderRadius: 10, color: 'rgb(var(--fg))', fontSize: 12 }}
-              formatter={(v: unknown) => [v == null ? 'Não preenchido' : `${String(v).replace('.', ',')} h`, 'Concluído']} labelFormatter={(l) => `Dia ${l}`} />
-            <Bar dataKey="hours" fill="rgb(var(--chart-1))" radius={[4, 4, 0, 0]} maxBarSize={28} />
-          </BarChart>
-        </ResponsiveContainer>
-      </div>
-      <table className="mt-3 w-full text-xs">
-        <caption className="sr-only">Tabela de horas concluídas</caption>
-        <thead><tr className="text-muted"><th className="text-left font-normal">Dia</th><th className="text-right font-normal">Horas</th></tr></thead>
-        <tbody>{series.map((s) => <tr key={s.date}><td>{s.label}</td><td className={cn('text-right tabular-nums', s.hours == null && 'italic text-orange')}>{s.hours == null ? 'Não preenchido' : `${String(s.hours).replace('.', ',')} h`}</td></tr>)}</tbody>
-      </table>
-    </Section>
+    <label className={cn('relative inline-flex h-10 items-center gap-2 rounded-xl border border-border bg-surface-2 px-3 text-sm font-semibold transition hover:bg-surface-3 focus-within:outline focus-within:outline-2 focus-within:outline-gold-300/60', disabled && 'pointer-events-none opacity-50')}>
+      <Download size={16} aria-hidden />Exportar
+      <select aria-label="Exportar relatório" className="absolute inset-0 cursor-pointer opacity-0" value="" disabled={disabled} onChange={(e) => onPick(e.target.value as 'pdf' | 'csv')}>
+        <option value="" disabled>Exportar</option>
+        <option value="pdf">PDF</option>
+        <option value="csv">Planilha (CSV)</option>
+      </select>
+    </label>
   );
 }
 
@@ -115,82 +165,141 @@ export default function Relatorios() {
   const { matches, scope } = useScope();
   const { byId } = useInstitutions();
   const toast = useToast();
-  const [kind, setKind] = React.useState<'diario' | 'semanal' | 'time'>('diario');
+  const [view, setView] = React.useState<'resumo' | 'time'>('resumo');
+  const [kind, setKind] = React.useState<PeriodKind>('mes');
   const [date, setDate] = React.useState(now.date);
-  const routine = useCollection('routine_blocks'); const notes = useCollection('notes'); const entries = useCollection('report_entries');
-  const loading = [routine, notes, entries].some((c) => !c.loaded);
-  const data = { routine_blocks: routine.items, notes: notes.items, report_entries: entries.error ? [] : entries.items };
+
+  const cols = {
+    person_metrics: useCollection('person_metrics'), person_calls: useCollection('person_calls'), call_goals: useCollection('call_goals'),
+    dispatches: useCollection('dispatches'), dispatch_budgets: useCollection('dispatch_budgets'),
+    meetings: useCollection('meetings'), trainings: useCollection('trainings'), feedbacks: useCollection('feedbacks'), interviews: useCollection('interviews'),
+    routine_blocks: useCollection('routine_blocks'), report_entries: useCollection('report_entries'),
+  };
+  const loading = Object.values(cols).some((c) => !c.loaded);
+  const { cur, prev } = periodRanges(kind, date);
   const match = (id: string | null) => matches(id);
-  const daily = loading ? null : buildDaily(date, data, now.date, now.time, match);
-  const weekly = loading ? null : buildWeekly(date, data, match);
-  const rows = kind === 'diario' ? (daily ? dailyRows(daily) : []) : (weekly ? weeklyRows(weekly) : []);
+  const data = {
+    person_metrics: cols.person_metrics.items, person_calls: cols.person_calls.items, call_goals: cols.call_goals.items,
+    dispatches: cols.dispatches.items, dispatch_budgets: cols.dispatch_budgets.items,
+    meetings: cols.meetings.items, trainings: cols.trainings.items, feedbacks: cols.feedbacks.items, interviews: cols.interviews.items,
+    routine_blocks: cols.routine_blocks.items, report_entries: cols.report_entries.error ? [] : cols.report_entries.items,
+  };
+  const s = loading ? null : buildSummary(data, cur, now.date, match);
+  const p = loading ? null : buildSummary(data, prev, now.date, match);
+  const read = s && p ? readings(s, p, cur) : [];
   const scopeLabel = scope === 'all' ? 'Todas as instituições' : scope === 'none' ? 'Sem instituição' : byId[scope]?.name ?? '';
-  const period = kind === 'time' ? 'Médias de 3, 6 e 12 meses por pessoa' : kind === 'diario' ? fmtDate(date) : weekly ? `${fmtDate(weekly.start)} a ${fmtDate(weekly.end)}` : '';
-  const title = `Relatório ${kind === 'diario' ? 'diário' : 'semanal'} — Central de Comando Comercial`;
-  const fileBase = `relatorio-${kind}-${kind === 'diario' ? date : weekly?.start ?? date}`;
-  // Conquistas da semana são registradas no dia selecionado (sem passar de hoje).
-  const weeklyEntryDate = weekly ? (now.date < weekly.end ? (now.date > weekly.start ? now.date : weekly.start) : weekly.end) : date;
+  const isCurrent = periodRanges(kind, now.date).cur.start === cur.start;
+  const partialSales = !cur.monthly && !!s?.sales;
+
+  async function copy() {
+    if (!s) return;
+    const text = whatsappText(s, read, cur, scopeLabel);
+    try {
+      if (navigator.share && /Mobi|Android|iPhone/i.test(navigator.userAgent)) { await navigator.share({ text }); return; }
+      await navigator.clipboard.writeText(text); toast('Resumo copiado. É só colar no WhatsApp.');
+    } catch (e) { if ((e as Error).name !== 'AbortError') toast('Não foi possível copiar.', 'erro'); }
+  }
+  function exportAs(v: 'pdf' | 'csv') {
+    if (!s) return;
+    const rows = summaryRows(s, read);
+    const title = 'Relatório comercial — Central de Comando Comercial';
+    const sub = `${cur.label} · ${scopeLabel}`;
+    const file = `relatorio-${kind}-${cur.start}`;
+    if (v === 'csv') { download(`${file}.csv`, toCSV(rows, `${title} · ${sub}`), 'text/csv;charset=utf-8'); toast('Planilha exportada.'); return; }
+    toPDF(rows, title, `${sub} · gerado em ${fmtDate(now.date)} ${now.time}`, `${file}.pdf`, SUMMARY_SECTIONS).then(() => toast('PDF exportado.')).catch((e) => toast(e.message, 'erro'));
+  }
+
+  const callsPct = s?.calls.goal && s.calls.done != null ? (s.calls.done / s.calls.goal) * 100 : null;
+  const budgetPct = s?.dispatch.budget && s.dispatch.spent != null ? (s.dispatch.spent / s.dispatch.budget) * 100 : null;
 
   return (
     <div>
-      <PageHeader title="Relatórios" eyebrow="Estratégia" subtitle={`${period} · ${scopeLabel}`}
+      <PageHeader title="Relatórios" eyebrow="Estratégia" subtitle={view === 'time' ? `Médias de 3, 6 e 12 meses por pessoa · ${scopeLabel}` : `${cur.label} · ${scopeLabel}`}
         actions={<>
-          <Segmented label="Tipo" value={kind} onChange={setKind} options={[{ value: 'diario', label: 'Diário' }, { value: 'semanal', label: 'Semanal' }, { value: 'time', label: 'Time' }]} />
-          {kind !== 'time' && <><Button variant="secondary" disabled={loading} onClick={() => { download(`${fileBase}.csv`, toCSV(rows, `${title} · ${period} · ${scopeLabel}`), 'text/csv;charset=utf-8'); toast('CSV exportado.'); }}><FileSpreadsheet size={16} />CSV</Button>
-          <Button disabled={loading} onClick={() => toPDF(rows, title, `${period} · ${scopeLabel} · gerado em ${fmtDate(now.date)} ${now.time}`, `${fileBase}.pdf`, kind === 'diario' ? DAILY_SECTIONS : WEEKLY_SECTIONS).then(() => toast('PDF exportado.')).catch((e) => toast(e.message, 'erro'))}><FileDown size={16} />PDF</Button></>}
+          <Segmented label="Visão" value={view} onChange={setView} options={[{ value: 'resumo', label: 'Resumo' }, { value: 'time', label: 'Time' }]} />
+          {view === 'resumo' && <>
+            <Button variant="secondary" disabled={!s} onClick={copy}><Copy size={16} />Copiar resumo</Button>
+            <ExportMenu disabled={!s} onPick={exportAs} />
+          </>}
         </>} />
-      {kind === 'time' ? <TeamAverages /> : <>
-      <DateNav date={date} today={now.date} onChange={setDate} onPrev={() => setDate(addDays(date, kind === 'diario' ? -1 : -7))} onNext={() => setDate(addDays(date, kind === 'diario' ? 1 : 7))}>
-        <span className="text-xs text-muted">{kind === 'diario' && fmtLongDate(date)}</span>
-      </DateNav>
-      {entries.error && (
-        <p role="alert" className="mb-5 flex items-start gap-2 rounded-xl border border-orange/30 bg-orange/5 p-3 text-xs">
-          <AlertTriangle size={14} className="mt-0.5 shrink-0 text-orange" />
-          <span>Conquistas, destaques e anotações manuais indisponíveis: {entries.error}</span>
-        </p>
-      )}
 
-      {loading || !daily || !weekly ? <Loading /> : kind === 'diario' ? (
-        <div className="space-y-6">
-          <section aria-label="Resumo do dia" className="grid grid-cols-2 gap-3 lg:grid-cols-3">
-            <Stat label="Rotina concluída" value={daily.summary.rotinaConcluidaMin == null ? <span className="text-base font-medium italic text-orange">Não preenchido</span> : fmtDuration(daily.summary.rotinaConcluidaMin)}
-              icon={<Timer size={16} />} hint={daily.summary.rotinaPlanejadaMin == null ? 'Rotina não gerada' : `de ${fmtDuration(daily.summary.rotinaPlanejadaMin)} planejadas`} />
-            <Stat label="Blocos sem status" value={daily.summary.blocosSemStatus ?? <span className="text-base font-medium italic text-orange">Não preenchido</span>} icon={<AlertTriangle size={16} />} tone={daily.summary.blocosSemStatus ? 'orange' : 'neutral'} hint="Blocos já encerrados" />
-            <Stat label="Conquistas" value={daily.summary.conquistas} icon={<Trophy size={16} />} tone={daily.summary.conquistas ? 'gold' : 'neutral'} />
-          </section>
-          <div className="grid gap-6 lg:grid-cols-2 [&>*]:min-w-0">
-            <Section title="Conquistas do dia" icon={<Trophy size={16} />} subtitle="Registre resultados que merecem ficar no histórico">
-              <EntryList entries={daily.conquistas} kind="conquista" date={date} label="Registrar conquista" placeholder="Ex.: 5 matrículas fechadas na UNICIVE" />
-            </Section>
-            <Section title="Destaques" icon={<Star size={16} />}>
-              <EntryList entries={daily.destaques} kind="destaque" date={date} label="Registrar destaque" placeholder="Destaque do dia…" />
-            </Section>
-            <Section title="Pendências para amanhã" icon={<CalendarClock size={16} />}>
-              <EntryList entries={daily.pendencias} kind="pendencia" date={date} label="Registrar pendência" placeholder="Pendência para amanhã…" />
-            </Section>
-            <Section title="Anotação final" icon={<NotebookPen size={16} />} subtitle={daily.notasRapidas.length ? `${daily.notasRapidas.length} anotação(ões) rápida(s) neste dia` : undefined}>
-              <FinalNote date={date} current={daily.anotacao} />
-            </Section>
+      {view === 'time' ? <>
+        <p className="mb-4 text-sm text-muted">Números mês a mês de cada pessoa ficam em <Link className="font-medium text-gold underline-offset-2 hover:underline" to="/equipes?aba=numeros">Equipes › Números</Link>.</p>
+        <TeamAverages />
+      </> : <>
+        <div className="mb-5 flex flex-wrap items-center gap-2">
+          <Segmented label="Período (M = meses)" value={kind} onChange={(k) => setKind(k)} options={PERIODS} />
+          <div className="flex items-center gap-1">
+            <Button variant="ghost" size="icon" aria-label="Período anterior" onClick={() => setDate(shiftPeriod(kind, date, -1))}><ChevronLeft size={18} /></Button>
+            <span className="min-w-[7.5rem] text-center text-sm font-semibold first-letter:uppercase" aria-live="polite">{cur.label}</span>
+            <Button variant="ghost" size="icon" aria-label="Próximo período" disabled={isCurrent} onClick={() => setDate(shiftPeriod(kind, date, 1))}><ChevronRight size={18} /></Button>
+            {!isCurrent && <Button variant="ghost" size="sm" onClick={() => setDate(now.date)}>Atual</Button>}
           </div>
         </div>
-      ) : (
-        <div className="space-y-6">
-          <section aria-label="Resumo da semana" className="grid grid-cols-2 gap-3 lg:grid-cols-3">
-            <Stat label="Rotina concluída" value={weekly.summary.rotinaConcluidaMin == null ? <span className="text-base font-medium italic text-orange">Não preenchido</span> : fmtDuration(weekly.summary.rotinaConcluidaMin)} icon={<Timer size={16} />} />
-            <Stat label="Conquistas" value={weekly.summary.conquistas} icon={<Trophy size={16} />} tone={weekly.summary.conquistas ? 'gold' : 'neutral'} />
-            <Stat label="Prioridades definidas" value={weekly.summary.prioridades} icon={<Sparkles size={16} />} hint={`Semana de ${fmtDate(weekly.nextMonday)}`} />
-          </section>
-          <div className="grid gap-6 lg:grid-cols-2 [&>*]:min-w-0">
-            <Section title="Conquistas" icon={<Trophy size={16} />} subtitle={`Novas entradas são registradas em ${fmtDate(weeklyEntryDate)}`}>
-              <EntryList entries={weekly.conquistas} kind="conquista" date={weeklyEntryDate} label="Registrar conquista da semana" placeholder="Conquista da semana…" readOnlyDates />
-            </Section>
-            <Section title="Prioridades da próxima semana" icon={<Sparkles size={16} />} subtitle={`Semana de ${fmtDate(weekly.nextMonday)}`}>
-              <EntryList entries={weekly.prioridades} kind="prioridade" date={weekly.nextMonday} label="Registrar prioridade da próxima semana" placeholder="Prioridade para a próxima semana…" />
-            </Section>
-            <RoutineChart date={date} blocks={routine.items} />
+
+        {cols.report_entries.error && (
+          <p role="alert" className="mb-5 flex items-start gap-2 rounded-xl border border-orange/30 bg-orange/5 p-3 text-xs">
+            <AlertTriangle size={14} className="mt-0.5 shrink-0 text-orange" />
+            <span>Diário de bordo indisponível: {cols.report_entries.error}</span>
+          </p>
+        )}
+
+        {!s || !p ? <Loading /> : (
+          <div className="space-y-6">
+            <Card>
+              <CardHeader title="Leitura do período" icon={<Sparkles size={16} />} subtitle={`Comparado com ${prev.label}${cur.end >= now.date && cur.start <= now.date ? ' · período em andamento' : ''}`} />
+              <div className="p-5 pt-4">
+                {read.length === 0 ? <p className="text-sm text-muted">Sem variações relevantes para comentar neste período.</p> : (
+                  <ul className="space-y-2">
+                    {read.map((x, i) => (
+                      <li key={i} className="flex items-start gap-2.5 text-sm">
+                        <span className={cn('mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full', TONE[x.tone].cls)} aria-hidden>{TONE[x.tone].icon}</span>
+                        <span>{x.text}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </Card>
+
+            <section aria-label="Vendas">
+              <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3">
+                <h2 className="text-sm font-semibold">Vendas</h2>
+                {partialSales && <span className="text-[11px] text-muted">lançadas por mês · mostrando {cur.months[0] && periodRanges('mes', `${cur.months[0]}-01`).cur.label}</span>}
+              </div>
+              <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                <Kpi label="Faturamento" value={s.sales?.sum.revenue != null ? fmtBRL(s.sales.sum.revenue) : DASH} delta={<Delta cur={s.sales?.sum.revenue} prev={p.sales?.sum.revenue} />} />
+                <Kpi label="Vendas" value={s.sales ? int(s.sales.sum.sales) : DASH} hint={s.sales ? `de ${int(s.sales.sum.leads)} leads` : undefined} delta={<Delta cur={s.sales?.sum.sales} prev={p.sales?.sum.sales} />} />
+                <Kpi label="Conversão" value={s.sales?.conversion != null ? fmtPct(s.sales.conversion) : DASH} delta={<Delta pp cur={s.sales?.conversion} prev={p.sales?.conversion} />} />
+                <Kpi label="Ticket médio" value={s.sales?.ticket != null ? fmtBRL(s.sales.ticket) : DASH} delta={<Delta cur={s.sales?.ticket} prev={p.sales?.ticket} />} />
+              </div>
+            </section>
+
+            <div className="grid gap-6 lg:grid-cols-2 [&>*]:min-w-0">
+              <Card>
+                <CardHeader title="Operação" icon={<Timer size={16} />} subtitle="Toque para abrir a página de origem" />
+                <ul className="p-2 pb-3">
+                  <OpRow to="/equipes?aba=ligacoes" icon={<Phone size={16} />} label="Ligações" value={s.calls.done != null ? int(s.calls.done) : DASH}
+                    detail={s.calls.goal ? `meta ${int(s.calls.goal)}` : cur.monthly ? 'sem meta definida' : 'meta é mensal'}>
+                    {callsPct != null && <Progress className="mt-1.5 h-1.5" value={callsPct} label="Ligações vs meta" />}
+                  </OpRow>
+                  <OpRow to="/disparos" icon={<Send size={16} />} label="Disparos" value={s.dispatch.leads != null ? `${int(s.dispatch.leads)} leads` : DASH}
+                    detail={s.dispatch.spent != null ? `${fmtBRL(s.dispatch.spent)}${s.dispatch.budget ? ` de ${fmtBRL(s.dispatch.budget)}` : ''}` : undefined}>
+                    {budgetPct != null && <Progress className="mt-1.5 h-1.5" budget over={budgetPct > 100} value={budgetPct} label="Gasto vs orçamento" />}
+                  </OpRow>
+                  <OpRow to="/reunioes" icon={<Users size={16} />} label="Reuniões" value={s.meetings.count || DASH}
+                    detail={s.meetings.count ? <>{s.meetings.actionsOpen} ações abertas{s.meetings.actionsLate ? <> · <span className="text-orange">{s.meetings.actionsLate} atrasadas</span></> : null}</> : undefined} />
+                  <OpRow to="/treinamentos" icon={<GraduationCap size={16} />} label="Treinamentos" value={s.trainings.count || DASH} detail={s.trainings.count ? `${s.trainings.present} presenças` : undefined} />
+                  <OpRow to="/equipes?aba=feedbacks" icon={<MessageSquare size={16} />} label="Feedbacks" value={s.feedbacks || DASH} />
+                  <OpRow icon={<UserSearch size={16} />} label="Entrevistas" value={s.interviews || DASH} />
+                  <OpRow to="/rotina" icon={<Timer size={16} />} label="Rotina concluída" value={s.routine ? fmtDuration(s.routine.doneMin) : DASH}
+                    detail={s.routine ? `de ${fmtDuration(s.routine.plannedMin)} planejadas` : undefined} />
+                </ul>
+              </Card>
+              <Logbook s={s} r={cur} today={now.date} />
+            </div>
           </div>
-        </div>
-      )}
+        )}
       </>}
     </div>
   );

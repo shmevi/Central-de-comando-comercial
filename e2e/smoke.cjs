@@ -110,23 +110,26 @@ const ok = (c, m) => { console.log(`${c ? '✔' : '✘'} ${m}`); if (!c) fails++
   await p.fill('#busca-global', 'zzzz nada'); await p.waitForSelector('text=Nada encontrado');
   ok(true, 'Ctrl+K abre a busca; sem resultado mostra aviso'); await p.keyboard.press('Escape');
 
-  // Relatórios: sem tarefas e OKRs; conquista registrada fica salva; CSV e PDF
-  await p.goto(BASE + '/relatorios'); await p.waitForSelector('text=Rotina concluída');
-  ok(await p.locator('text=Tarefas concluídas').count() === 0 && await p.locator('text=Concluídas — Notion').count() === 0, 'relatório diário sem tarefas');
-  await p.fill('#entrada-conquista', 'Conquista E2E'); await p.click('button[aria-label="Registrar conquista"]');
+  // Relatórios: resumo automático por período; diário de bordo persiste; prioridade vai para a próxima semana; CSV e PDF
+  await p.goto(BASE + '/relatorios'); await p.waitForSelector('text=Leitura do período');
+  ok(await p.locator('text=Tarefas concluídas').count() === 0 && await p.locator('text=Evolução de OKRs').count() === 0, 'relatório sem tarefas e OKRs');
+  await p.fill('#diario-bordo', 'Conquista E2E'); await p.click('button[aria-label="Registrar conquista"]');
   await p.waitForSelector('li:has-text("Conquista E2E")');
-  await p.fill('#entrada-pendencia', 'Pendência E2E'); await p.click('button[aria-label="Registrar pendência"]');
+  await p.click('role=radio[name="Pendência"]'); await p.fill('#diario-bordo', 'Pendência E2E'); await p.click('button[aria-label="Registrar pendência"]');
   await p.waitForSelector('li:has-text("Pendência E2E")');
-  await p.fill('#anotacao-final', 'Anotação final E2E'); await p.click('button:has-text("Salvar anotação")'); await p.waitForTimeout(200);
-  await p.reload(); await p.waitForSelector('text=Rotina concluída');
-  ok(await p.locator('li:has-text("Conquista E2E")').count() === 1 && await p.locator('li:has-text("Pendência E2E")').count() === 1 && await p.inputValue('#anotacao-final') === 'Anotação final E2E', 'conquista, pendência e anotação final persistem após recarregar');
-  await p.click('role=radio[name="Semanal"]'); await p.waitForTimeout(200);
-  ok(await p.locator('text=Evolução de OKRs').count() === 0 && await p.locator('text=Prioridades da próxima semana').count() >= 1 && await p.locator('li:has-text("Conquista E2E")').count() === 1, 'relatório semanal com prioridades e conquistas, sem OKRs');
-  await p.click('role=radio[name="Diário"]');
-  const [dl] = await Promise.all([p.waitForEvent('download'), p.click('button:has-text("CSV")')]);
+  await p.click('role=radio[name="Prioridade"]'); await p.fill('#diario-bordo', 'Prioridade E2E'); await p.click('button[aria-label="Registrar prioridade"]');
+  await p.waitForSelector('li:has-text("Prioridade E2E")');
+  await p.reload(); await p.waitForSelector('text=Leitura do período');
+  ok(await p.locator('li:has-text("Conquista E2E")').count() === 1 && await p.locator('li:has-text("Pendência E2E")').count() === 1, 'diário de bordo persiste após recarregar');
+  await p.click('role=radio[name="Semana"]'); await p.waitForSelector('text=Prioridades da próxima semana');
+  ok(await p.locator('li:has-text("Conquista E2E")').count() === 1 && await p.locator('li:has-text("Prioridade E2E")').count() === 1, 'semana mostra conquistas e prioridades da próxima semana');
+  await p.click('role=radio[name="Mês"]');
+  const [dl] = await Promise.all([p.waitForEvent('download'), p.selectOption('select[aria-label="Exportar relatório"]', 'csv')]);
   ok(dl.suggestedFilename().endsWith('.csv'), 'exporta CSV');
-  const [dl2] = await Promise.all([p.waitForEvent('download'), p.click('button:has-text("PDF")')]);
+  const [dl2] = await Promise.all([p.waitForEvent('download'), p.selectOption('select[aria-label="Exportar relatório"]', 'pdf')]);
   ok(dl2.suggestedFilename().endsWith('.pdf'), 'exporta PDF');
+  await p.click('role=radio[name="Time"]'); await p.waitForSelector('a:has-text("Equipes › Números")');
+  ok(true, 'aba Time aponta para Equipes › Números');
 
   // Disparos: orçamento + custo por lead da API → rotina seg–sex → registrar leads → gasto calculado (Evolution sem custo)
   {

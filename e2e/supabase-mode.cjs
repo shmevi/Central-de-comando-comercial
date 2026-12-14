@@ -174,8 +174,8 @@ async function handle(route) {
   ok(await p.locator('aside img[alt="Logo da Central"]').waitFor({ timeout: 8000 }).then(() => true, () => false), 'logo baixada do Storage após recarregar (persistência entre sessões)');
 
   // Conquista do relatório gravada no banco (report_entries) com o user_id do usuário
-  await p.goto(BASE + '/relatorios'); await p.waitForSelector('text=Rotina concluída');
-  await p.fill('#entrada-conquista', 'Conquista no Supabase'); await p.click('button[aria-label="Registrar conquista"]');
+  await p.goto(BASE + '/relatorios'); await p.waitForSelector('text=Leitura do período');
+  await p.fill('#diario-bordo', 'Conquista no Supabase'); await p.click('button[aria-label="Registrar conquista"]');
   await p.waitForSelector('li:has-text("Conquista no Supabase")');
   ok((db.report_entries || []).some((e) => e.text === 'Conquista no Supabase' && e.user_id === uidA && e.kind === 'conquista'), 'conquista salva em report_entries no Supabase');
 
@@ -259,7 +259,7 @@ async function handle(route) {
   await p.goto(BASE + '/arquivos'); await p.waitForTimeout(600);
   ok(await p.locator('text=lista.csv').count() === 0, 'segundo usuário não vê arquivos do primeiro');
   ok(await p.locator('aside img[alt="Logo da Central"]').count() === 0, 'segundo usuário não herda a logo do primeiro');
-  await p.goto(BASE + '/relatorios'); await p.waitForSelector('text=Rotina concluída');
+  await p.goto(BASE + '/relatorios'); await p.waitForSelector('text=Leitura do período');
   ok(await p.locator('text=Conquista no Supabase').count() === 0, 'segundo usuário não vê conquistas do primeiro');
   await p.goto(BASE + '/whatsapp');
   ok(await p.locator('text=não está liberada para o WhatsApp').waitFor({ timeout: 5000 }).then(() => true, () => false), 'segundo usuário (sem liberação) não vê o WhatsApp');
