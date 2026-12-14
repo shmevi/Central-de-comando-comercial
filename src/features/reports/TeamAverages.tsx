@@ -129,16 +129,16 @@ export function TeamAverages() {
       </section>
 
       <Card>
-        <CardHeader title={LABEL[metric]} icon={<TrendingUp size={16} />} subtitle={metric === 'revenue' ? 'Média de faturamento por mês lançado' : metric === 'conversion' ? 'Vendas ÷ leads somados no período' : 'Faturamento ÷ vendas somados no período'}
-          action={<Segmented label="Métrica do gráfico" value={metric} onChange={setMetric} options={AVG_METRICS.map((k) => ({ value: k, label: LABEL[k] }))} />} />
+        <CardHeader title={LABEL[metric]} icon={<TrendingUp size={16} />} subtitle={metric === 'revenue' ? 'Média de faturamento por mês lançado' : metric === 'conversion' ? 'Vendas ÷ leads somados no período' : 'Faturamento ÷ vendas somados no período'} />
+        <div className="px-5 pt-3"><Segmented label="Métrica do gráfico" value={metric} onChange={setMetric} options={AVG_METRICS.map((k) => ({ value: k, label: LABEL[k] }))} /></div>
         <div className="grid gap-6 p-5 pt-4 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
           <div className="min-w-0">
             <h3 className="text-sm font-semibold">Quem está mais alto agora</h3>
             <p className="mb-3 text-xs text-muted">Barra = média dos últimos 3 meses. O risco cinza mostra a média de 12 meses; o tracejado, a média do time.</p>
             <ul className="space-y-2.5">
               {byNow.map((x) => (
-                <li key={x.p.person_id} className="grid grid-cols-[minmax(0,7rem)_minmax(0,1fr)_5.5rem] items-center gap-3 text-sm" title={`${nameOf(x.p.person_id)} · 3 meses: ${FMT[metric](x.now)} · 12 meses: ${FMT[metric](x.year)}`}>
-                  <span className="truncate">{nameOf(x.p.person_id)}</span>
+                <li key={x.p.person_id} className="grid grid-cols-[minmax(0,1fr)_5rem] items-center gap-x-3 gap-y-1 text-sm sm:grid-cols-[minmax(0,9.5rem)_minmax(0,1fr)_5rem]" title={`${nameOf(x.p.person_id)} · 3 meses: ${FMT[metric](x.now)} · 12 meses: ${FMT[metric](x.year)}`}>
+                  <span className="col-span-2 truncate text-xs text-muted sm:col-span-1 sm:text-sm sm:text-fg">{nameOf(x.p.person_id)}</span>
                   <span className="relative h-[18px] rounded-[5px] bg-surface-2">
                     <i aria-hidden className="block h-full rounded-[5px]" style={{ width: `${((x.now ?? 0) / max) * 100}%`, background: ta != null && (x.now ?? 0) < ta ? 'rgb(var(--gold-700))' : 'rgb(var(--gold-300))' }} />
                     {x.year != null && <i aria-hidden className="absolute -inset-y-1 w-[3px] -translate-x-1/2 rounded bg-muted" style={{ left: `${(x.year / max) * 100}%` }} />}
@@ -156,8 +156,8 @@ export function TeamAverages() {
               {byD.map((x) => {
                 const up = x.d! >= 0;
                 return (
-                  <li key={x.p.person_id} className="grid grid-cols-[minmax(0,7rem)_minmax(0,1fr)_4.5rem] items-center gap-3 text-sm">
-                    <span className="truncate">{nameOf(x.p.person_id)}</span>
+                  <li key={x.p.person_id} className="grid grid-cols-[minmax(0,1fr)_4.5rem] items-center gap-x-3 gap-y-1 text-sm sm:grid-cols-[minmax(0,9.5rem)_minmax(0,1fr)_4.5rem]">
+                    <span className="col-span-2 truncate text-xs text-muted sm:col-span-1 sm:text-sm sm:text-fg">{nameOf(x.p.person_id)}</span>
                     <span className="relative h-[18px] before:absolute before:-inset-y-1 before:left-1/2 before:border-l before:border-border">
                       <i aria-hidden className={cn('absolute inset-y-0', up ? 'left-1/2 rounded-r-[5px] bg-success' : 'right-1/2 rounded-l-[5px] bg-danger')} style={{ width: `${(Math.abs(x.d!) / dMax) * 50}%` }} />
                     </span>
@@ -166,7 +166,7 @@ export function TeamAverages() {
                 );
               })}
             </ul>
-            {byD.length > 0 && <p aria-hidden className="mt-1 grid grid-cols-[minmax(0,7rem)_minmax(0,1fr)_4.5rem] gap-3 text-[11px] text-muted"><span /><span className="flex justify-between"><span>← caiu</span><span>subiu →</span></span><span /></p>}
+            {byD.length > 0 && <p aria-hidden className="mt-1 grid grid-cols-[minmax(0,1fr)_4.5rem] gap-3 text-[11px] text-muted sm:grid-cols-[minmax(0,9.5rem)_minmax(0,1fr)_4.5rem]"><span className="hidden sm:block" /><span className="flex justify-between"><span>← caiu</span><span>subiu →</span></span><span /></p>}
             {noCmp.length > 0 && <p className="mt-3 text-xs text-muted">Sem mês para comparar: {noCmp.map((x) => nameOf(x.p.person_id)).join(', ')}.</p>}
           </div>
         </div>
