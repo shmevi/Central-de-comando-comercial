@@ -97,3 +97,49 @@ describe('diario-gpt: rotas', () => {
     expect((await handleDiario(req('/registros?inicio=ontem'), deps(f))).status).toBe(400);
   });
 });
+
+describe('diario-gpt: MCP (Claude)', () => {
+  const rpcReq = (path: string, msg: unknown, token: string | null = null) => req(path, { method: 'POST', body: JSON.stringify(msg), token });
+
+  it('initialize com o token na URL devolve as instruções', async () => {
+    const { f } = fakeFetch();
+    const r = await handleDiario(rpcReq(`/mcp/${TOKEN}`, { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18' } }), deps(f));
+    const body = await r.json();
+    expect(r.status).toBe(200);
+    expect(body.result.protocolVersion).toBe('2025-06-18');
+    expect(body.result.instructions).toContain('registrar_no_diario');
+  });
+
+  it('notificação responde 202 e tools/list traz as duas ferramentas (Bearer em /mcp)', async () => {
+    const { f } = fakeFetch();
+    const n = await handleDiario(rpcReq('/mcp', { jsonrpc: '2.0', method: 'notifications/initialized' }, TOKEN), deps(f));
+    expect(n.status).toBe(202);
+    const r = await handleDiario(rpcReq('/mcp', { jsonrpc: '2.0', id: 2, method: 'tools/list' }, TOKEN), deps(f));
+    expect((await r.json()).result.tools.map((t: { name: string }) => t.name)).toEqual(['registrar_no_diario', 'listar_diario']);
+  });
+
+  it('tools/call grava e lista no diário do dono do token', async () => {
+    const { f, calls } = fakeFetch({ list: [{ date: '2026-12-14', kind: 'conquista', text: '12 matrículas' }] });
+    const g = await handleDiario(rpcReq(`/mcp/${TOKEN}`, { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'registrar_no_diario', arguments: { registros: [{ tipo: 'conquista', texto: '12 matrículas' }] } } }), deps(f));
+    const gb = await g.json();
+    expect(gb.result.isError).toBe(false);
+    expect(gb.result.structuredContent.gravados).toEqual([{ tipo: 'conquista', data: '2026-12-14', texto: '12 matrículas' }]);
+    expect(calls.find((c) => c.method === 'POST' && c.url.includes('report_entries'))?.body).toEqual([{ user_id: 'u1', kind: 'conquista', text: '12 matrículas', date: '2026-12-14', institution_id: null }]);
+    const l = await handleDiario(rpcReq(`/mcp/${TOKEN}`, { jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'listar_diario', arguments: {} } }), deps(f));
+    expect((await l.json()).result.structuredContent.registros).toEqual([{ data: '2026-12-14', tipo: 'conquista', texto: '12 matrículas' }]);
+  });
+
+  it('erro de validação vira isError, sem gravar', async () => {
+    const { f, calls } = fakeFetch();
+    const r = await handleDiario(rpcReq(`/mcp/${TOKEN}`, { jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'registrar_no_diario', arguments: { registros: [{ tipo: 'conquista', texto: 'x', data: '2026-12-30' }] } } }), deps(f));
+    expect((await r.json()).result.isError).toBe(true);
+    expect(calls.some((c) => c.method === 'POST' && c.url.includes('report_entries'))).toBe(false);
+  });
+
+  it('sem token ou com token desconhecido: 401; GET: 405', async () => {
+    const { f } = fakeFetch({ known: false });
+    expect((await handleDiario(rpcReq('/mcp', { jsonrpc: '2.0', id: 1, method: 'tools/list' }), deps(f))).status).toBe(401);
+    expect((await handleDiario(rpcReq(`/mcp/${TOKEN}`, { jsonrpc: '2.0', id: 1, method: 'tools/list' }), deps(f))).status).toBe(401);
+    expect((await handleDiario(req(`/mcp/${TOKEN}`, { token: null }), deps(f))).status).toBe(405);
+  });
+});

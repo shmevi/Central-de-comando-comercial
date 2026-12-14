@@ -11,6 +11,8 @@
 //   GET  /openapi    → esquema OpenAPI para colar/importar na Ação do GPT (sem token)
 //   POST /registrar  → { registros: [{ tipo, texto, data? }] } grava em report_entries do dono do token
 //   GET  /registros  → ?inicio=AAAA-MM-DD&fim=AAAA-MM-DD lista o que já está no diário (padrão: últimos 7 dias)
+//   POST /mcp        → servidor MCP (Streamable HTTP, respostas JSON) para o Claude, com Bearer
+//   POST /mcp/<token>→ o mesmo, com o token na URL (conector personalizado do Claude, que não aceita cabeçalho)
 //
 // SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY já vêm do Supabase. Nada disso vai para o navegador.
 
@@ -125,6 +127,86 @@ export function openapi(serverUrl: string) {
 
 export interface Deps { env: (k: string) => string | undefined; fetch?: typeof fetch; now?: () => number }
 
+/** Instruções do assistente para o Claude (enviadas no initialize do MCP). */
+export const MCP_INSTRUCTIONS = `Você é o assistente do Diário de bordo da Central de Comando Comercial. Transforme relatos (texto ou áudio) em registros curtos usando a ferramenta registrar_no_diario.
+Tipos: conquista (resultado alcançado: matrícula fechada, meta batida, contrato assinado); destaque (pessoa, equipe ou ação que se destacou); pendencia (o que ficou para depois ou precisa de retorno); prioridade (foco da PRÓXIMA semana, o sistema grava na segunda-feira seguinte); anotacao (contexto, aprendizado, observação).
+Regras: 1) um fato por registro, frase curta e objetiva em português, números primeiro; 2) nunca invente números, nomes, datas ou fatos, pergunte se faltar algo essencial; 3) antes de gravar, mostre os registros classificados e peça confirmação, salvo se o usuário disser "pode gravar direto" nesta conversa; 4) fuso America/Recife; para "ontem", "sexta" etc. envie data AAAA-MM-DD; nunca data futura, exceto prioridade; 5) antes de gravar, use listar_diario para evitar duplicidade; 6) depois de gravar, confirme em uma linha o que foi gravado e nunca diga que gravou sem resposta de sucesso; 7) resumos diários, semanais ou mensais: use listar_diario e escreva um texto objetivo pronto para o WhatsApp; 8) em caso de erro, explique o problema com clareza.`;
+
+const MCP_TOOLS = [
+  {
+    name: 'registrar_no_diario',
+    description: 'Grava um ou mais registros no Diário de bordo (Relatórios). Use só depois da confirmação do usuário.',
+    inputSchema: {
+      type: 'object', required: ['registros'],
+      properties: { registros: { type: 'array', minItems: 1, maxItems: MAX_ITEMS, items: {
+        type: 'object', required: ['tipo', 'texto'],
+        properties: {
+          tipo: { type: 'string', enum: KINDS },
+          texto: { type: 'string', maxLength: MAX_TEXT, description: 'Frase curta e objetiva, em português' },
+          data: { type: 'string', description: 'AAAA-MM-DD. Opcional: padrão é hoje (prioridade: próxima segunda-feira). Não pode ser no futuro, exceto prioridade.' },
+        },
+      } } },
+    },
+  },
+  {
+    name: 'listar_diario',
+    description: 'Lista o que já está no Diário de bordo, para evitar duplicidade e para fazer resumos.',
+    inputSchema: { type: 'object', properties: {
+      inicio: { type: 'string', description: 'AAAA-MM-DD (padrão: 7 dias atrás)' },
+      fim: { type: 'string', description: 'AAAA-MM-DD (padrão: próxima segunda-feira)' },
+    } },
+  },
+];
+
+type Result = { status: number; body: Json };
+interface Ctx { sbUrl: string; h: Record<string, string>; f: typeof fetch; userId: string; today: string }
+
+async function registrar(ctx: Ctx, body: unknown): Promise<Result> {
+  const { rows, errors } = parseEntries(body, ctx.userId, ctx.today);
+  if (errors.length) return { status: 400, body: { erro: 'Nada foi gravado.', detalhes: errors } };
+  const r = await ctx.f(`${ctx.sbUrl}/rest/v1/report_entries`, { method: 'POST', headers: { ...ctx.h, Prefer: 'return=representation' }, body: JSON.stringify(rows) });
+  if (!r.ok) return { status: 502, body: { erro: 'O banco recusou a gravação.', status: r.status } };
+  return { status: 200, body: { ok: true, gravados: rows.map((x) => ({ tipo: x.kind, data: x.date, texto: x.text })) } };
+}
+
+async function listar(ctx: Ctx, inicioArg?: unknown, fimArg?: unknown): Promise<Result> {
+  const inicio = typeof inicioArg === 'string' && inicioArg ? inicioArg : addDays(ctx.today, -7);
+  const fim = typeof fimArg === 'string' && fimArg ? fimArg : nextMonday(ctx.today);
+  if (!validDate(inicio) || !validDate(fim)) return { status: 400, body: { erro: 'Use datas no formato AAAA-MM-DD.' } };
+  const q = `user_id=eq.${ctx.userId}&date=gte.${inicio}&date=lte.${fim}&select=date,kind,text&order=date.asc,created_at.asc&limit=300`;
+  const list = await ctx.f(`${ctx.sbUrl}/rest/v1/report_entries?${q}`, { headers: ctx.h }).then((r) => (r.ok ? r.json() : null)).catch(() => null) as unknown[] | null;
+  if (!list) return { status: 502, body: { erro: 'Não foi possível ler o diário.' } };
+  return { status: 200, body: { hoje: ctx.today, inicio, fim, registros: list.filter(isObj).map((x) => ({ data: x.date, tipo: x.kind, texto: x.text })) } };
+}
+
+const rpc = (id: unknown, result: unknown) => ({ jsonrpc: '2.0', id, result });
+const rpcErr = (id: unknown, code: number, message: string) => ({ jsonrpc: '2.0', id: id ?? null, error: { code, message } });
+
+/** Uma mensagem JSON-RPC do MCP. Devolve null para notificações (sem resposta). */
+async function mcpMessage(ctx: Ctx, m: unknown): Promise<unknown | null> {
+  if (!isObj(m) || m.jsonrpc !== '2.0' || typeof m.method !== 'string') return rpcErr(isObj(m) ? m.id : null, -32600, 'Requisição inválida.');
+  const isNote = !('id' in m);
+  const params = isObj(m.params) ? m.params : {};
+  switch (m.method) {
+    case 'initialize': {
+      const pv = typeof params.protocolVersion === 'string' ? params.protocolVersion : '2025-06-18';
+      return rpc(m.id, { protocolVersion: pv, capabilities: { tools: { listChanged: false } }, serverInfo: { name: 'diario-comercial', title: 'Diário Comercial', version: '1.0.0' }, instructions: MCP_INSTRUCTIONS });
+    }
+    case 'ping': return rpc(m.id, {});
+    case 'tools/list': return rpc(m.id, { tools: MCP_TOOLS });
+    case 'tools/call': {
+      const args = isObj(params.arguments) ? params.arguments : {};
+      let r: Result;
+      if (params.name === 'registrar_no_diario') r = await registrar(ctx, args);
+      else if (params.name === 'listar_diario') r = await listar(ctx, args.inicio, args.fim);
+      else return rpcErr(m.id, -32602, `Ferramenta desconhecida: ${String(params.name)}`);
+      return rpc(m.id, { content: [{ type: 'text', text: JSON.stringify(r.body) }], structuredContent: r.body, isError: r.status !== 200 });
+    }
+    default:
+      return isNote ? null : rpcErr(m.id, -32601, `Método não suportado: ${m.method}`);
+  }
+}
+
 export async function handleDiario(req: Request, deps: Deps): Promise<Response> {
   const f = deps.fetch ?? fetch;
   const nowMs = (deps.now ?? Date.now)();
@@ -132,42 +214,48 @@ export async function handleDiario(req: Request, deps: Deps): Promise<Response> 
   const service = deps.env('SUPABASE_SERVICE_ROLE_KEY') ?? '';
   if (!sbUrl || !service) return json(500, { erro: 'Função sem configuração do Supabase.' });
   const url = new URL(req.url);
-  const route = url.pathname.replace(/\/+$/, '').split('/').pop() ?? '';
+  const parts = url.pathname.replace(/\/+$/, '').split('/');
+  const route = parts.pop() ?? '';
+  // MCP (Claude): POST /mcp com "Authorization: Bearer", ou POST /mcp/<token> para conectores que só aceitam URL.
+  const mcpIdx = parts.lastIndexOf('mcp');
+  const isMcp = route === 'mcp' || mcpIdx === parts.length - 1;
 
   if (req.method === 'GET' && route === 'openapi') return json(200, openapi(`${sbUrl}/functions/v1/diario-gpt`));
+  if (isMcp && req.method !== 'POST') return new Response(null, { status: 405, headers: { Allow: 'POST' } });
 
   // ---- token
   const auth = req.headers.get('authorization') ?? '';
-  const token = auth.replace(/^Bearer\s+/i, '').trim();
-  if (!TOKEN_RE.test(token)) return json(401, { erro: 'Token ausente ou inválido. Gere um em Configurações › ChatGPT e cole na autenticação da Ação do GPT.' });
+  const token = isMcp && route !== 'mcp' ? route : auth.replace(/^Bearer\s+/i, '').trim();
+  if (!TOKEN_RE.test(token)) return json(401, { erro: 'Token ausente ou inválido. Gere um em Configurações › ChatGPT.' });
   const h = { apikey: service, Authorization: `Bearer ${service}`, 'Content-Type': 'application/json' };
   const hash = await sha256Hex(token);
   const found = await f(`${sbUrl}/rest/v1/gpt_tokens?token_hash=eq.${hash}&select=user_id`, { headers: h }).then((r) => (r.ok ? r.json() : [])).catch(() => []) as unknown[];
   const userId = isObj(found[0]) && typeof found[0].user_id === 'string' ? found[0].user_id : '';
   if (!userId) return json(401, { erro: 'Token não reconhecido (foi revogado ou trocado). Gere outro em Configurações › ChatGPT.' });
   await f(`${sbUrl}/rest/v1/gpt_tokens?user_id=eq.${userId}`, { method: 'PATCH', headers: { ...h, Prefer: 'return=minimal' }, body: JSON.stringify({ last_used_at: new Date(nowMs).toISOString() }) }).catch(() => null);
-  const today = recifeToday(nowMs);
+  const ctx: Ctx = { sbUrl, h, f, userId, today: recifeToday(nowMs) };
+
+  if (isMcp) {
+    const body = await req.json().catch(() => undefined);
+    if (body === undefined) return json(400, rpcErr(null, -32700, 'JSON inválido.'));
+    if (Array.isArray(body)) {
+      const out = (await Promise.all(body.map((m) => mcpMessage(ctx, m)))).filter((x) => x !== null);
+      return out.length ? json(200, out) : new Response(null, { status: 202 });
+    }
+    const out = await mcpMessage(ctx, body);
+    return out === null ? new Response(null, { status: 202 }) : json(200, out);
+  }
 
   if (req.method === 'POST' && route === 'registrar') {
-    const body = await req.json().catch(() => null);
-    const { rows, errors } = parseEntries(body, userId, today);
-    if (errors.length) return json(400, { erro: 'Nada foi gravado.', detalhes: errors });
-    const r = await f(`${sbUrl}/rest/v1/report_entries`, { method: 'POST', headers: { ...h, Prefer: 'return=representation' }, body: JSON.stringify(rows) });
-    if (!r.ok) return json(502, { erro: 'O banco recusou a gravação.', status: r.status });
-    return json(200, { ok: true, gravados: rows.map((x) => ({ tipo: x.kind, data: x.date, texto: x.text })) });
+    const r = await registrar(ctx, await req.json().catch(() => null));
+    return json(r.status, r.body);
   }
-
   if (req.method === 'GET' && route === 'registros') {
-    const inicio = url.searchParams.get('inicio') || addDays(today, -7);
-    const fim = url.searchParams.get('fim') || nextMonday(today);
-    if (!validDate(inicio) || !validDate(fim)) return json(400, { erro: 'Use datas no formato AAAA-MM-DD.' });
-    const q = `user_id=eq.${userId}&date=gte.${inicio}&date=lte.${fim}&select=date,kind,text&order=date.asc,created_at.asc&limit=300`;
-    const list = await f(`${sbUrl}/rest/v1/report_entries?${q}`, { headers: h }).then((r) => (r.ok ? r.json() : null)).catch(() => null) as unknown[] | null;
-    if (!list) return json(502, { erro: 'Não foi possível ler o diário.' });
-    return json(200, { hoje: today, inicio, fim, registros: list.filter(isObj).map((x) => ({ data: x.date, tipo: x.kind, texto: x.text })) });
+    const r = await listar(ctx, url.searchParams.get('inicio'), url.searchParams.get('fim'));
+    return json(r.status, r.body);
   }
 
-  return json(404, { erro: 'Rota inexistente. Use POST /registrar, GET /registros ou GET /openapi.' });
+  return json(404, { erro: 'Rota inexistente. Use POST /registrar, GET /registros, GET /openapi ou POST /mcp.' });
 }
 
 // ---------------------------------------------------------------- Deno

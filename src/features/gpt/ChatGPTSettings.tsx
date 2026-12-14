@@ -86,8 +86,8 @@ export function ChatGPTSettings() {
     <div className="grid gap-6 lg:grid-cols-2 [&>*]:min-w-0">
       {confirmNode}
       <Card className="p-5">
-        <h2 className="font-display text-base font-semibold tracking-wide">ChatGPT no Diário de bordo</h2>
-        <p className="mt-1 text-xs text-muted">Converse com um GPT seu no ChatGPT e ele grava conquistas, pendências e prioridades direto em Relatórios. Usa a sua assinatura do ChatGPT: sem custo de API.</p>
+        <h2 className="font-display text-base font-semibold tracking-wide">IA no Diário de bordo</h2>
+        <p className="mt-1 text-xs text-muted">Converse com o Claude (ou um GPT seu, se a sua conta do ChatGPT ainda puder criar GPTs) e ele grava conquistas, pendências e prioridades direto em Relatórios. Usa a sua assinatura: sem custo de API.</p>
         <div className="mt-4 flex flex-wrap items-center gap-2 text-sm">
           {info === undefined ? <span className="text-muted">Verificando…</span> : info ? (
             <span className="inline-flex items-center gap-1.5 rounded-full bg-success/10 px-2.5 py-1 text-xs font-semibold text-success">
@@ -102,11 +102,27 @@ export function ChatGPTSettings() {
         {token && (
           <div role="status" className="mt-4 space-y-2 rounded-xl border border-gold-300/40 bg-gold-300/5 p-3">
             <CopyField label="Token" value={token} />
-            <p className="text-xs text-muted">Copie agora: por segurança ele não aparece de novo. Se perder, gere outro.</p>
+            <CopyField label="URL do conector Claude" value={`${base}/mcp/${token}`} />
+            <p className="text-xs text-muted">Copie agora: por segurança eles não aparecem de novo. A URL do conector contém o token: trate-a como senha. Se perder, gere outro.</p>
           </div>
         )}
       </Card>
 
+      <div className="space-y-6">
+      <Card className="p-5">
+        <h2 className="font-display text-base font-semibold tracking-wide">Como conectar no Claude (uma vez)</h2>
+        <ol className="mt-4 space-y-5">
+          <Step n={1} title="Gere o token e copie a “URL do conector Claude”">
+            <p className="text-xs text-muted">Ela só aparece logo depois de gerar o token.</p>
+          </Step>
+          <Step n={2} title="No Claude: Configurações › Conectores › Adicionar conector personalizado">
+            <p className="text-xs text-muted">Nome: “Diário Comercial”. Em URL, cole a URL do conector. Deixe a parte de OAuth em branco.</p>
+          </Step>
+          <Step n={3} title="Ative o conector na conversa e teste">
+            <p className="text-xs text-muted">Ex.: “o que tem no diário desta semana?”. As regras do diário (tipos, confirmação antes de gravar, datas) já vêm do próprio conector.</p>
+          </Step>
+        </ol>
+      </Card>
       <Card className="p-5">
         <h2 className="font-display text-base font-semibold tracking-wide">Como criar o GPT (uma vez)</h2>
         <ol className="mt-4 space-y-5">
@@ -125,6 +141,7 @@ export function ChatGPTSettings() {
           </Step>
         </ol>
       </Card>
+      </div>
     </div>
   );
 }
