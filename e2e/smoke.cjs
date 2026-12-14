@@ -126,6 +126,15 @@ const ok = (c, m) => { console.log(`${c ? '✔' : '✘'} ${m}`); if (!c) fails++
   ok(await p.locator('li:has-text("Nota importada E2E")').count() === 1, 'importar do ChatGPT grava as linhas reconhecidas');
   await p.reload(); await p.waitForSelector('text=Leitura do período');
   ok(await p.locator('li:has-text("Conquista E2E")').count() === 1 && await p.locator('li:has-text("Pendência E2E")').count() === 1, 'diário de bordo persiste após recarregar');
+  await p.click('button[aria-label="Conversar com o Diário de bordo"]'); await p.waitForSelector('#diario-chat');
+  await p.fill('#diario-chat', 'fechamos 7 matrículas no chat E2E. ficou pendente ligar para o lead do chat E2E'); await p.keyboard.press('Enter');
+  await p.waitForSelector('text=Anotei no relatório:');
+  ok(await p.locator('select[aria-label="Tipo de: Fechamos 7 matrículas no chat E2E"]').inputValue() === 'conquista' && await p.locator('select[aria-label="Tipo de: Ficou pendente ligar para o lead do chat E2E"]').inputValue() === 'pendencia', 'chat separa a mensagem em conquista e pendência');
+  await p.selectOption('select[aria-label="Tipo de: Ficou pendente ligar para o lead do chat E2E"]', 'destaque'); await p.waitForTimeout(200);
+  await p.fill('#diario-chat', 'desfazer'); await p.keyboard.press('Enter'); await p.waitForSelector('text=os 2 últimos registros');
+  await p.fill('#diario-chat', 'anota aí: reunião boa com os pais'); await p.keyboard.press('Enter'); await p.waitForTimeout(300);
+  await p.keyboard.press('Escape'); await p.waitForSelector('li:has-text("Reunião boa com os pais")');
+  ok(await p.locator('li:has-text("chat E2E")').count() === 0, 'chat grava no diário de bordo; desfazer apaga');
   await p.click('role=radio[name="Semana"]'); await p.waitForSelector('text=Prioridades da próxima semana');
   ok(await p.locator('li:has-text("Conquista E2E")').count() === 1 && await p.locator('li:has-text("Prioridade E2E")').count() === 1, 'semana mostra conquistas e prioridades da próxima semana');
   await p.click('role=radio[name="Mês"]');
