@@ -22,6 +22,7 @@ import { TeamAverages } from '@/features/reports/TeamAverages';
 import { cn } from '@/lib/utils';
 import { Dialog } from '@/components/ui/dialog';
 import { PASTE_PROMPT, parseImport } from '@/features/gpt/text';
+import { openDiarioChat } from '@/features/diario/DiarioChat';
 
 const DASH = <span className="text-muted">—</span>;
 const int = (v: number) => Math.round(v).toLocaleString('pt-BR');
@@ -148,7 +149,7 @@ function Logbook({ s, r, today }: { s: Summary; r: Range; today: string }) {
   return (
     <Card>
       <CardHeader title="Diário de bordo" icon={<BookOpen size={16} />} subtitle={kind === 'prioridade' ? `Vale para a semana de ${fmtDate(nextMon)}` : `Novos registros em ${fmtDate(date)}`}
-        action={<Button variant="ghost" size="sm" onClick={() => setImporting(true)} aria-label="Importar do ChatGPT"><ClipboardPaste size={14} />Importar</Button>} />
+        action={<div className="flex gap-1"><Button variant="secondary" size="sm" onClick={openDiarioChat}><MessageSquare size={14} />Conversar</Button><Button variant="ghost" size="icon" onClick={() => setImporting(true)} aria-label="Importar do ChatGPT" title="Importar do ChatGPT"><ClipboardPaste size={14} /></Button></div>} />
       <ImportDialog open={importing} onOpenChange={setImporting} dateFor={dateFor} />
       <div className="space-y-4 p-5 pt-4">
         <form onSubmit={add} className="space-y-2">
