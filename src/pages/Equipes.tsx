@@ -1,3 +1,4 @@
+import { feedbackItems } from '@/features/people/feedbackText';
 import * as React from 'react';
 import { Lock, MessageSquarePlus, Pencil, Plus, Trash2, UserPlus } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
@@ -13,6 +14,7 @@ import { InstitutionBadge, InstitutionMulti, InstitutionSelect } from '@/compone
 import { useToast } from '@/components/ui/toast';
 import { SearchInput } from '@/components/ui/search';
 import type { Feedback, Person } from '@/domain/types';
+import { cn } from '@/lib/utils';
 import { fmtDate, todayISO } from '@/lib/time';
 import { nowIso } from '@/lib/utils';
 import { checkPin } from '@/lib/pin';
@@ -134,6 +136,37 @@ function PinGate({ onUnlock }: { onUnlock: () => void }) {
 
 let unlockedThisSession = false;
 
+const FB_SECTIONS = [
+  { key: 'positives', label: 'Positivos', dot: 'bg-success' },
+  { key: 'to_develop', label: 'A desenvolver', dot: 'bg-orange' },
+  { key: 'action_plan', label: 'Plano de ação', dot: 'bg-gold-300' },
+] as const;
+
+/** Texto do feedback em listas: só as seções preenchidas, uma ideia por item. */
+function FeedbackSections({ f }: { f: Feedback }) {
+  const filled = FB_SECTIONS.map((x) => ({ ...x, items: feedbackItems(f[x.key]) })).filter((x) => x.items.length);
+  const empty = FB_SECTIONS.filter((x) => !feedbackItems(f[x.key]).length);
+  return (
+    <div className="mt-3 space-y-3">
+      <div className={cn('grid gap-x-6 gap-y-4 text-sm', filled.length === 2 && 'md:grid-cols-2', filled.length === 3 && 'lg:grid-cols-3')}>
+        {filled.map((x) => (
+          <section key={x.key} aria-label={x.label} className="min-w-0">
+            <h4 className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted"><span aria-hidden className={cn('h-1.5 w-1.5 rounded-full', x.dot)} />{x.label}</h4>
+            {x.items.length === 1 ? <p className="leading-relaxed">{x.items[0]}</p> : (
+              <ul className="space-y-1.5">
+                {x.items.map((it, i) => (
+                  <li key={i} className="flex gap-2 leading-relaxed"><span aria-hidden className="mt-[0.6em] h-1 w-1 shrink-0 rounded-full bg-muted" /><span className="min-w-0 break-words">{it}</span></li>
+                ))}
+              </ul>
+            )}
+          </section>
+        ))}
+      </div>
+      {empty.length > 0 && filled.length > 0 && <p className="text-xs text-muted">Não preenchido: {empty.map((x) => x.label).join(', ')}.</p>}
+    </div>
+  );
+}
+
 export default function Equipes() {
   const people = useCollection('people');
   const feedbacks = useCollection('feedbacks');
@@ -189,11 +222,7 @@ export default function Equipes() {
                 </div>
                 <div className="flex"><Button variant="ghost" size="icon" aria-label="Editar feedback" onClick={() => setEditF(f)}><Pencil size={15} /></Button><Button variant="ghost" size="icon" aria-label="Excluir feedback" onClick={() => delF(f)}><Trash2 size={15} /></Button></div>
               </div>
-              <dl className="mt-2 grid gap-2 text-sm sm:grid-cols-3">
-                <div><dt className="label">Positivos</dt><dd>{f.positives || '—'}</dd></div>
-                <div><dt className="label">A desenvolver</dt><dd>{f.to_develop || '—'}</dd></div>
-                <div><dt className="label">Plano de ação</dt><dd>{f.action_plan || '—'}</dd></div>
-              </dl>
+              <FeedbackSections f={f} />
               <FeedbackMetricsSummary f={f} />
             </Card></li>
           ))}
