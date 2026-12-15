@@ -1,7 +1,7 @@
 // Teste de fumaça E2E: node e2e/smoke.cjs [baseURL]  (requer `npm run dev` ativo)
 const { chromium } = require('playwright');
 const BASE = process.argv[2] || 'http://localhost:5173';
-const ROUTES = ['/', '/rotina', '/agenda', '/disparos', '/disparos?aba=rotina', '/disparos?aba=orcamento', '/disparos?aba=graficos', '/whatsapp', '/arquivos', '/equipes', '/equipes?aba=numeros', '/equipes?aba=ligacoes', '/treinamentos', '/reunioes', '/projetos', '/relatorios', '/configuracoes'];
+const ROUTES = ['/', '/rotina', '/agenda', '/disparos', '/disparos?aba=rotina', '/disparos?aba=orcamento', '/disparos?aba=graficos', '/whatsapp', '/arquivos', '/equipes', '/equipes?aba=numeros', '/equipes?aba=ligacoes', '/treinamentos', '/reunioes', '/projetos', '/relatorios', '/senhas', '/configuracoes'];
 let fails = 0;
 const recifeToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Recife' }).format(new Date());
 const isoMinusDays = (iso, n) => { const d = new Date(`${iso}T12:00:00Z`); d.setUTCDate(d.getUTCDate() - n); return d.toISOString().slice(0, 10); };
@@ -139,6 +139,24 @@ const ok = (c, m) => { console.log(`${c ? '✔' : '✘'} ${m}`); if (!c) fails++
   ok(dl2.suggestedFilename().endsWith('.pdf'), 'exporta PDF');
   await p.click('role=radio[name="Time"]'); await p.waitForSelector('a:has-text("Equipes › Números")');
   ok(true, 'aba Time aponta para Equipes › Números');
+
+  // Senhas: cria cofre com senha mestra, guarda um login, tranca, senha errada não abre, certa abre
+  await p.goto(BASE + '/senhas'); await p.waitForSelector('text=Criar cofre de senhas');
+  await p.fill('label:has-text("Senha mestra") >> xpath=following-sibling::input', 'mestra-e2e-123');
+  await p.fill('label:has-text("Repita a senha mestra") >> xpath=following-sibling::input', 'mestra-e2e-123');
+  await p.click('button:has-text("Criar cofre")'); await p.waitForSelector('text=Nenhuma senha guardada');
+  await p.click('button:has-text("Nova senha")'); await p.fill('label:has-text("Nome") >> xpath=following-sibling::input', 'Instagram E2E');
+  await p.fill('label:has-text("Login / e-mail") >> xpath=following-sibling::input', 'login@e2e'); await p.fill('#cofre-senha', 'SenhaSecreta#E2E');
+  await p.click('role=dialog >> button:has-text("Salvar")'); await p.waitForSelector('text=Instagram E2E');
+  const stored = await p.evaluate(() => Object.keys(localStorage).filter((k) => k.includes('vault_items')).map((k) => localStorage.getItem(k)).join(''));
+  ok(stored.length > 0 && !stored.includes('SenhaSecreta') && !stored.includes('Instagram E2E'), 'cofre guarda só conteúdo criptografado');
+  await p.click('button:has-text("Trancar")'); await p.waitForSelector('text=Cofre trancado');
+  await p.fill('label:has-text("Senha mestra") >> xpath=following-sibling::input', 'errada-123'); await p.click('button:has-text("Destrancar")');
+  await p.waitForSelector('text=Senha mestra incorreta.');
+  await p.fill('label:has-text("Senha mestra") >> xpath=following-sibling::input', 'mestra-e2e-123'); await p.click('button:has-text("Destrancar")');
+  await p.waitForSelector('text=Instagram E2E');
+  await p.click('button[aria-label="Mostrar senha de Instagram E2E"]');
+  ok(await p.locator('code:has-text("SenhaSecreta#E2E")').count() === 1, 'senha errada não abre; certa abre e mostra a senha');
 
   // Disparos: orçamento + custo por lead da API → rotina seg–sex → registrar leads → gasto calculado (Evolution sem custo)
   {

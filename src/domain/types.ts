@@ -438,6 +438,11 @@ export interface Settings extends BaseEntity {
   routine_off_dates?: string[];
 }
 
+/** Cofre de senhas: item cifrado no aparelho (iv + data em base64). O banco nunca vê o conteúdo. */
+export interface VaultItem extends BaseEntity { iv: string; data: string }
+/** Cofre de senhas: sal e bloco de verificação da senha mestra (uma linha por usuário). */
+export interface VaultKey extends BaseEntity { salt: string; iterations: number; check_iv: string; check_data: string }
+
 export interface EntityMap {
   institutions: Institution;
   tasks: Task;
@@ -466,6 +471,8 @@ export interface EntityMap {
   review_queue: ReviewQueueItem;
   notion_sync_state: NotionSyncState;
   report_entries: ReportEntry;
+  vault_items: VaultItem;
+  vault_keys: VaultKey;
   settings: Settings;
 }
 
@@ -473,5 +480,5 @@ export type Collection = keyof EntityMap;
 export const COLLECTIONS: Collection[] = [
   'institutions', 'tasks', 'routine_templates', 'routine_blocks', 'agenda_events', 'notes',
   'people', 'feedbacks', 'person_metrics', 'person_calls', 'call_goals', 'dispatch_plans', 'dispatches', 'dispatch_budgets', 'files', 'candidates', 'interviews', 'trainings', 'meetings', 'systems',
-  'improvements', 'objectives', 'projects', 'sync_logs', 'review_queue', 'notion_sync_state', 'report_entries', 'settings',
+  'improvements', 'objectives', 'projects', 'sync_logs', 'review_queue', 'notion_sync_state', 'report_entries', 'vault_items', 'vault_keys', 'settings',
 ];
