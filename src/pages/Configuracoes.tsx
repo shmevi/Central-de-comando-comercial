@@ -23,7 +23,6 @@ import { BrandLogo, useBrandLogo } from '@/components/layout/BrandLogo';
 import { PillTabs } from '@/components/ui/pill-tabs';
 import { retimeBreak } from '@/features/routine/templateBreak';
 import { MusicSettings } from '@/features/music/MusicSettings';
-import { ChatGPTSettings } from '@/features/gpt/ChatGPTSettings';
 
 function Section({ title, children, description }: { title: string; description?: string; children: React.ReactNode }) {
   return (
@@ -211,7 +210,7 @@ function WorkdaySection() {
 
 const OPTIONAL_COLLECTIONS: string[] = ['notion_sync_state', 'person_metrics', 'person_calls', 'call_goals', 'dispatch_plans', 'dispatches', 'dispatch_budgets', 'files'];
 
-const TABS = [{ value: 'geral', label: 'Geral' }, { value: 'jornada', label: 'Jornada' }, { value: 'organizacao', label: 'Organização' }, { value: 'musica', label: 'Música' }, { value: 'chatgpt', label: 'ChatGPT' }, { value: 'dados', label: 'Dados' }] as const;
+const TABS = [{ value: 'geral', label: 'Geral' }, { value: 'jornada', label: 'Jornada' }, { value: 'organizacao', label: 'Organização' }, { value: 'musica', label: 'Música' }, { value: 'dados', label: 'Dados' }] as const;
 type Tab = (typeof TABS)[number]['value'];
 const isTab = (v: string | null): v is Tab => TABS.some((t) => t.value === v);
 
@@ -308,7 +307,6 @@ export default function Configuracoes() {
       </div>
       )}
       {tab === 'musica' && <MusicSettings />}
-      {tab === 'chatgpt' && <ChatGPTSettings />}
       {tab === 'dados' && (
       <div className={grid}>
         <Section title="Usuários e permissões" description="Cada usuário só acessa os próprios dados (RLS no Supabase).">

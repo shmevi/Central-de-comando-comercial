@@ -119,11 +119,6 @@ const ok = (c, m) => { console.log(`${c ? '✔' : '✘'} ${m}`); if (!c) fails++
   await p.waitForSelector('li:has-text("Pendência E2E")');
   await p.click('role=radio[name="Prioridade"]'); await p.fill('#diario-bordo', 'Prioridade E2E'); await p.click('button[aria-label="Registrar prioridade"]');
   await p.waitForSelector('li:has-text("Prioridade E2E")');
-  await p.click('button[aria-label="Importar do ChatGPT"]'); await p.waitForSelector('#importar-chatgpt');
-  await p.fill('#importar-chatgpt', 'Claro!\nConquista: Importada E2E\n- **Anotação:** Nota importada E2E');
-  await p.waitForSelector('text=1 conquista · 1 anotação'); await p.click('role=dialog >> button:has-text("Gravar 2 registros")');
-  await p.waitForSelector('li:has-text("Importada E2E")');
-  ok(await p.locator('li:has-text("Nota importada E2E")').count() === 1, 'importar do ChatGPT grava as linhas reconhecidas');
   await p.reload(); await p.waitForSelector('text=Leitura do período');
   ok(await p.locator('li:has-text("Conquista E2E")').count() === 1 && await p.locator('li:has-text("Pendência E2E")').count() === 1, 'diário de bordo persiste após recarregar');
   await p.click('button[aria-label="Conversar com o Diário de bordo"]'); await p.waitForSelector('#diario-chat');

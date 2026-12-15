@@ -23,7 +23,6 @@ $P -f "$ROOT/supabase/tests/rotina_off_test.sql"
 $P -f "$ROOT/supabase/tests/ligacoes_test.sql"
 $P -f "$ROOT/supabase/tests/disparos_arquivos_test.sql"
 $P -f "$ROOT/supabase/tests/whatsapp_test.sql"
-$P -f "$ROOT/supabase/tests/chatgpt_token_test.sql"
 # A 0002 precisa poder ser reaplicada num banco de teste sem erro
 $P -f "$ROOT/supabase/migrations/0002_notion_sync.sql"
 # A 0003 também (não destrutiva, idempotente)
@@ -41,8 +40,8 @@ $P -f "$ROOT/supabase/migrations/0009_ligacoes.sql"
 $P -f "$ROOT/supabase/migrations/0010_disparos_e_arquivos.sql"
 # A 0011 pode ser reaplicada sem erro
 $P -f "$ROOT/supabase/migrations/0011_whatsapp.sql"
-# A 0013 pode ser reaplicada sem erro
-$P -f "$ROOT/supabase/migrations/0013_chatgpt_token.sql"
+# A 0014 pode ser reaplicada sem erro
+$P -f "$ROOT/supabase/migrations/0014_remove_chatgpt.sql"
 # Conferência da 0010 (supabase/conferir_0010.sql): nenhuma linha FALTANDO
 OUT="$($P -At -F" " -f "$ROOT/supabase/conferir_0010.sql")"; echo "$OUT"
 if echo "$OUT" | grep -q FALTANDO; then echo "conferir_0010 falhou"; exit 1; fi
