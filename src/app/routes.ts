@@ -19,6 +19,7 @@ export const PAGE_LOADERS = {
   '/reunioes': () => import('@/pages/Reunioes'),
   '/projetos': () => import('@/pages/Projetos'),
   '/relatorios': () => import('@/pages/Relatorios'),
+  '/senhas': () => import('@/pages/Senhas'),
   '/configuracoes': () => import('@/pages/Configuracoes'),
 } as const;
 type Path = keyof typeof PAGE_LOADERS;

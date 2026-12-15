@@ -21,6 +21,7 @@ const Treinamentos = lazyPage(PAGE_LOADERS['/treinamentos']);
 const Reunioes = lazyPage(PAGE_LOADERS['/reunioes']);
 const Projetos = lazyPage(PAGE_LOADERS['/projetos']);
 const Relatorios = lazyPage(PAGE_LOADERS['/relatorios']);
+const Senhas = lazyPage(PAGE_LOADERS['/senhas']);
 const Configuracoes = lazyPage(PAGE_LOADERS['/configuracoes']);
 
 function NotFound() { return <ErrorState message="Página não encontrada." />; }
@@ -49,6 +50,7 @@ function Gate() {
             <Route path="reunioes" element={<Reunioes />} />
             <Route path="projetos" element={<Projetos />} />
             <Route path="relatorios" element={<Relatorios />} />
+            <Route path="senhas" element={<Senhas />} />
             <Route path="configuracoes" element={<Configuracoes />} />
             <Route path="*" element={<NotFound />} />
           </Route>

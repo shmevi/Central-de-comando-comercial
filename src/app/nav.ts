@@ -1,4 +1,4 @@
-import { CalendarDays, ClipboardList, Cog, FileBarChart, FolderKanban, FolderOpen, GraduationCap, Home, MessageCircle, Send, Timer, Users } from 'lucide-react';
+import { KeyRound, CalendarDays, ClipboardList, Cog, FileBarChart, FolderKanban, FolderOpen, GraduationCap, Home, MessageCircle, Send, Timer, Users } from 'lucide-react';
 
 export const NAV_GROUPS = ['Dia a dia', 'Gestão', 'Estratégia', 'Sistema'] as const;
 export type NavGroup = (typeof NAV_GROUPS)[number];
@@ -15,6 +15,7 @@ export const NAV: { to: string; label: string; icon: typeof Home; group: NavGrou
   { to: '/arquivos', label: 'Arquivos', icon: FolderOpen, group: 'Gestão' },
   { to: '/projetos', label: 'Projetos', icon: FolderKanban, group: 'Estratégia' },
   { to: '/relatorios', label: 'Relatórios', icon: FileBarChart, group: 'Estratégia' },
+  { to: '/senhas', label: 'Senhas', icon: KeyRound, group: 'Sistema' },
   { to: '/configuracoes', label: 'Configurações', icon: Cog, group: 'Sistema' },
 ];
 
