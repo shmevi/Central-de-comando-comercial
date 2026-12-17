@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Sheet } from '@/components/ui/dialog';
 import { InstitutionBadge } from '@/components/domain/Institution';
 import { Ring, Sparkline } from '@/components/ui/fx';
+import { NumbersReading } from '@/features/metrics/NumbersReading';
 import type { Feedback, Institution, Person, PersonCall } from '@/domain/types';
 import { callSummary, goalFor, STATUS_LABEL, type CallSummary } from '@/lib/calls';
 import { addMonths, conversion, ticket, fmtBRL, fmtInt, fmtPct, monthKey, periodMonths, totals } from '@/lib/metrics';
@@ -292,6 +293,8 @@ function PersonSheet({ row, restricted, today, onClose, onFeedback, onEdit }: {
         </div>
         <p className="mt-1 text-[11px] text-muted">{chart === 'vendas' ? 'Barras: vendas no mês.' : chart === 'faturamento' ? 'Barras: faturamento no mês (R$).' : 'Barras: ticket médio no mês (faturamento ÷ vendas).'} Embaixo: conversão.</p>
       </section>
+
+      <NumbersReading mine={entries} all={metrics.items.filter((e) => matches(e.institution_id))} month={monthKey(today)} />
 
       <section aria-label="Ligações do mês" className="mt-6">
         <h3 className="eyebrow mb-3">Ligações de {monthName(today)}</h3>
