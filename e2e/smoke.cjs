@@ -329,8 +329,10 @@ const ok = (c, m) => { console.log(`${c ? '✔' : '✘'} ${m}`); if (!c) fails++
     ok(await pc.locator('dd:has-text("30,0%")').count() === 1 && await pc.locator('dd:has-text("12")').count() >= 1, 'pessoas: números do mês no cartão (matrículas e conversão)');
     ok(await pc.locator('text=/Feedback em aberto|Em acompanhamento|Plano concluído/').count() === 1, 'pessoas: situação do feedback no cartão');
     ok(await p.locator(`section[aria-label^="Ranking"] >> text=${NOME}`).count() === 1, 'pessoas: ranking do mês');
-    await p.click(`button[aria-label="Abrir ficha de ${NOME}"]`); await p.waitForSelector('role=dialog >> text=Vendas · últimos 6 meses');
+    await p.click(`button[aria-label="Abrir ficha de ${NOME}"]`); await p.waitForSelector('role=dialog >> text=Últimos 6 meses');
     ok(await p.locator('role=dialog >> section[aria-label="Feedbacks"] >> li').count() === 1, 'pessoas: ficha lateral com histórico e feedbacks');
+    await p.click('role=dialog >> role=radio[name="Faturamento"]'); await p.click('role=dialog >> role=radio[name="Ticket"]');
+    ok(await p.locator('role=dialog >> dt:has-text("Ticket médio")').count() === 1 && await p.locator('role=dialog >> text=ticket médio no mês').count() === 1, 'pessoas: ficha mostra faturamento e ticket médio por mês');
     await p.keyboard.press('Escape');
     // mudar o lançamento depois NÃO altera o feedback (congelado)
     await p.goto(BASE + '/equipes?aba=numeros&visao=time'); await p.getByRole('combobox', { name: /^Instituição/ }).first().selectOption({ label: 'CPPEM' });
