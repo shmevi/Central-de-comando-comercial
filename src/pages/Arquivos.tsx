@@ -107,7 +107,7 @@ export default function Arquivos() {
             ))}
           </ul>
         )}
-      <EditDialog file={editing} onClose={() => setEditing(null)} />
+      <EditDialog key={editing?.id ?? 'nenhum'} file={editing} onClose={() => setEditing(null)} />
       {confirmNode}
     </div>
   );
@@ -116,9 +116,10 @@ export default function Arquivos() {
 function EditDialog({ file, onClose }: { file: FileItem | null; onClose: () => void }) {
   const { options } = useInstitutions();
   const toast = useToast();
-  const [d, setD] = React.useState({ name: '', institution_id: '', notes: '' });
+  // O formulário já nasce preenchido (o pai remonta o diálogo a cada arquivo com `key`): antes ele era preenchido
+  // num efeito depois de abrir, e uma troca rápida de BU usava o formulário ainda vazio ("Informe o nome.").
+  const [d, setD] = React.useState(() => ({ name: file?.name ?? '', institution_id: file?.institution_id ?? '', notes: file?.notes ?? '' }));
   const [err, setErr] = React.useState<string | null>(null);
-  React.useEffect(() => { if (file) { setD({ name: file.name, institution_id: file.institution_id ?? '', notes: file.notes }); setErr(null); } }, [file?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   async function save() {
     if (!file) return;
     if (!d.name.trim()) return setErr('Informe o nome.');
@@ -129,9 +130,9 @@ function EditDialog({ file, onClose }: { file: FileItem | null; onClose: () => v
     <Dialog open={!!file} onOpenChange={(o) => !o && onClose()} title="Editar arquivo"
       footer={<><Button variant="ghost" onClick={onClose}>Cancelar</Button><Button onClick={save}>Salvar</Button></>}>
       <div className="space-y-3">
-        <TextField label="Nome" required value={d.name} onChange={(e) => setD({ ...d, name: e.target.value })} error={err} maxLength={255} />
-        <SelectField label="BU" value={d.institution_id} onChange={(e) => setD({ ...d, institution_id: e.target.value })} options={options} placeholder="Geral (sem BU)" />
-        <TextArea label="Observações" rows={3} value={d.notes} onChange={(e) => setD({ ...d, notes: e.target.value })} />
+        <TextField label="Nome" required value={d.name} onChange={(e) => { const v = e.target.value; setD((x) => ({ ...x, name: v })); }} error={err} maxLength={255} />
+        <SelectField label="BU" value={d.institution_id} onChange={(e) => { const v = e.target.value; setD((x) => ({ ...x, institution_id: v })); }} options={options} placeholder="Geral (sem BU)" />
+        <TextArea label="Observações" rows={3} value={d.notes} onChange={(e) => { const v = e.target.value; setD((x) => ({ ...x, notes: v })); }} />
       </div>
     </Dialog>
   );
