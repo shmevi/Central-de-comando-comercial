@@ -4,14 +4,14 @@ import { ArrowDown, ArrowUp, Lock, MessageSquarePlus, Pencil, Trophy } from 'luc
 import { useCollection } from '@/data/store';
 import { useInstitutions } from '@/app/hooks';
 import { useScope } from '@/app/scope';
-import { Badge, DemoBadge, colorVars } from '@/components/ui/misc';
+import { Badge, DemoBadge, Segmented, colorVars } from '@/components/ui/misc';
 import { Button } from '@/components/ui/button';
 import { Sheet } from '@/components/ui/dialog';
 import { InstitutionBadge } from '@/components/domain/Institution';
 import { Ring, Sparkline } from '@/components/ui/fx';
 import type { Feedback, Institution, Person, PersonCall } from '@/domain/types';
 import { callSummary, goalFor, STATUS_LABEL, type CallSummary } from '@/lib/calls';
-import { addMonths, conversion, fmtBRL, fmtInt, fmtPct, monthKey, periodMonths, totals } from '@/lib/metrics';
+import { addMonths, conversion, ticket, fmtBRL, fmtInt, fmtPct, monthKey, periodMonths, totals } from '@/lib/metrics';
 import { displayName, displayRole, feedbackState, initials, personMonth, type FeedbackState, type PersonMonth } from '@/lib/people';
 import { addDays, fmtDate, MONTHS, todayISO } from '@/lib/time';
 import { cn } from '@/lib/utils';
@@ -34,6 +34,8 @@ const FB_CLS: Record<FeedbackState, string> = {
   aberto: 'border-gold-300/50 bg-gold-300/10 text-gold', em_acompanhamento: 'border-info/50 bg-info/10 text-info', concluido: 'border-success/50 bg-success/10 text-success',
 };
 const monthName = (m: string) => MONTHS[Number(m.slice(5, 7)) - 1];
+/** Valor curto para caber em cima da barra: 108 mil, 41,1 mil, 1.279. */
+const money = (v: number) => (v >= 100000 ? `${Math.round(v / 1000)} mil` : v >= 10000 ? `${(v / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} mil` : Math.round(v).toLocaleString('pt-BR'));
 const brlShort = (v: number | null) => (v == null ? '—' : v >= 10000 ? `R$ ${(v / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} mil` : fmtBRL(v));
 
 interface Row {
@@ -234,6 +236,7 @@ function PersonSheet({ row, restricted, today, onClose, onFeedback, onEdit }: {
   row: Row | null; restricted: boolean; today: string; onClose: () => void; onFeedback: (p: Person) => void; onEdit: (p: Person) => void;
 }) {
   const metrics = useCollection('person_metrics');
+  const [chart, setChart] = React.useState<'vendas' | 'faturamento' | 'ticket'>('vendas');
   const { matches } = useScope();
   // Mantém o último conteúdo enquanto o painel fecha (animação).
   const last = React.useRef<Row | null>(null);
@@ -243,7 +246,10 @@ function PersonSheet({ row, restricted, today, onClose, onFeedback, onEdit }: {
   const months = periodMonths(today, 5);
   const entries = metrics.items.filter((e) => e.person_id === r.p.id && matches(e.institution_id));
   const hist = months.map((m) => ({ m, t: totals(entries, m) }));
-  const max = Math.max(1, ...hist.map((h) => h.t?.enrollments ?? 0));
+  const val = (t: ReturnType<typeof totals>) => (!t ? null : chart === 'vendas' ? t.enrollments : chart === 'faturamento' ? t.revenue : ticket(t));
+  const max = Math.max(1, ...hist.map((h) => val(h.t) ?? 0));
+  const sum = hist.reduce((a, { t }) => (t ? { sales: a.sales + t.enrollments, leads: a.leads + t.leads, revenue: t.revenue == null ? a.revenue : (a.revenue ?? 0) + t.revenue } : a), { sales: 0, leads: 0, revenue: null as number | null });
+  const any = hist.some((h) => h.t);
   const s = r.calls;
 
   return (
@@ -255,23 +261,36 @@ function PersonSheet({ row, restricted, today, onClose, onFeedback, onEdit }: {
       </>}>
       <div className="flex flex-wrap gap-1.5">{r.p.institution_ids.map((id) => <InstitutionBadge key={id} id={id} />)}{!r.p.active && <Badge>Inativa</Badge>}</div>
 
-      <section aria-label="Vendas dos últimos 6 meses" className="mt-6">
-        <h3 className="eyebrow mb-3">Vendas · últimos 6 meses</h3>
+      <section aria-label="Números dos últimos 6 meses" className="mt-6">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h3 className="eyebrow">Últimos 6 meses</h3>
+          <Segmented label="Gráfico" value={chart} onChange={setChart} options={[{ value: 'vendas', label: 'Vendas' }, { value: 'faturamento', label: 'Faturamento' }, { value: 'ticket', label: 'Ticket' }]} />
+        </div>
+        {any && (
+          <dl className="mb-2 grid grid-cols-3 gap-2 text-center">
+            <div className="rounded-xl bg-surface-2 p-2"><dt className="text-[10px] text-muted">Vendas</dt><dd className="font-bold tabular-nums">{fmtInt(sum.sales)}</dd></div>
+            <div className="rounded-xl bg-surface-2 p-2"><dt className="text-[10px] text-muted">Faturamento</dt><dd className="font-bold tabular-nums">{brlShort(sum.revenue)}</dd></div>
+            <div className="rounded-xl bg-surface-2 p-2"><dt className="text-[10px] text-muted">Ticket médio</dt><dd className="font-bold tabular-nums">{sum.revenue != null && sum.sales ? fmtBRL(sum.revenue / sum.sales) : '—'}</dd></div>
+          </dl>
+        )}
         <div className="grid h-32 grid-cols-6 items-end gap-2 pt-5">
-          {hist.map(({ m, t }) => (
-            <div key={m} className="relative flex h-full flex-col justify-end">
-              {t ? (
-                <div className="fx-grow relative rounded-t-md rounded-b-sm bg-gradient-to-b from-gold-300 to-gold-700" style={{ height: `${Math.max(6, (t.enrollments / max) * 100)}%` }}>
-                  <span className="absolute -top-5 left-0 right-0 text-center text-[11px] font-semibold tabular-nums">{t.enrollments}</span>
-                </div>
-              ) : <div className="h-1 rounded bg-surface-3" title="Sem lançamento" />}
-            </div>
-          ))}
+          {hist.map(({ m, t }) => {
+            const v = val(t);
+            return (
+              <div key={m} className="relative flex h-full flex-col justify-end">
+                {v != null ? (
+                  <div className="fx-grow relative rounded-t-md rounded-b-sm bg-gradient-to-b from-gold-300 to-gold-700" style={{ height: `${Math.max(6, (v / max) * 100)}%` }}>
+                    <span className="absolute -top-5 left-1/2 -translate-x-1/2 whitespace-nowrap text-center text-[11px] font-semibold tabular-nums">{chart === 'vendas' ? v : money(v)}</span>
+                  </div>
+                ) : <div className="h-1 rounded bg-surface-3" title="Sem lançamento" />}
+              </div>
+            );
+          })}
         </div>
         <div className="mt-1.5 grid grid-cols-6 gap-2 text-center text-[10px] text-muted">
           {hist.map(({ m, t }) => <span key={m}><span className="block">{monthName(m).slice(0, 3)}</span><span className="tabular-nums">{t ? fmtPct(conversion(t)) : '—'}</span></span>)}
         </div>
-        <p className="mt-1 text-[11px] text-muted">Embaixo de cada mês: conversão (vendas ÷ leads).</p>
+        <p className="mt-1 text-[11px] text-muted">{chart === 'vendas' ? 'Barras: vendas no mês.' : chart === 'faturamento' ? 'Barras: faturamento no mês (R$).' : 'Barras: ticket médio no mês (faturamento ÷ vendas).'} Embaixo: conversão.</p>
       </section>
 
       <section aria-label="Ligações do mês" className="mt-6">
