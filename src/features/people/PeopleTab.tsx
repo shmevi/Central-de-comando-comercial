@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Sheet } from '@/components/ui/dialog';
 import { InstitutionBadge } from '@/components/domain/Institution';
 import { Ring, Sparkline } from '@/components/ui/fx';
+import { NumbersReading } from '@/features/metrics/NumbersReading';
 import type { Feedback, Institution, Person, PersonCall } from '@/domain/types';
 import { callSummary, goalFor, STATUS_LABEL, type CallSummary } from '@/lib/calls';
 import { addMonths, conversion, ticket, fmtBRL, fmtInt, fmtPct, monthKey, periodMonths, totals } from '@/lib/metrics';
@@ -304,6 +305,8 @@ function PersonSheet({ row, restricted, today, onClose, onFeedback, onEdit }: {
           </div>
         </div>
       </section>
+
+      <NumbersReading mine={entries} all={metrics.items.filter((e) => matches(e.institution_id))} month={monthKey(today)} />
 
       {!restricted && (
         <section aria-label="Feedbacks" className="mt-6">

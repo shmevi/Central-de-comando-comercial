@@ -238,7 +238,7 @@ function ChartBox({ title, legend, children }: { title: string; legend: { label:
   );
 }
 
-function ToneIcon({ tone }: { tone: InsightTone }) {
+export function ToneIcon({ tone }: { tone: InsightTone }) {
   const cls = { bom: 'bg-success/15 text-success', atencao: 'bg-orange/15 text-orange', info: 'bg-gold-300/15 text-gold' }[tone];
   const Icon = tone === 'bom' ? TrendingUp : tone === 'atencao' ? TrendingDown : Info;
   return <span aria-hidden className={cn('mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-lg', cls)}><Icon size={14} /></span>;
