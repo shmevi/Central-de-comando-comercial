@@ -294,8 +294,6 @@ function PersonSheet({ row, restricted, today, onClose, onFeedback, onEdit }: {
         <p className="mt-1 text-[11px] text-muted">{chart === 'vendas' ? 'Barras: vendas no mês.' : chart === 'faturamento' ? 'Barras: faturamento no mês (R$).' : 'Barras: ticket médio no mês (faturamento ÷ vendas).'} Embaixo: conversão.</p>
       </section>
 
-      <NumbersReading mine={entries} all={metrics.items.filter((e) => matches(e.institution_id))} month={monthKey(today)} />
-
       <section aria-label="Ligações do mês" className="mt-6">
         <h3 className="eyebrow mb-3">Ligações de {monthName(today)}</h3>
         <div className="flex items-center gap-4">
@@ -307,6 +305,8 @@ function PersonSheet({ row, restricted, today, onClose, onFeedback, onEdit }: {
           </div>
         </div>
       </section>
+
+      <NumbersReading mine={entries} all={metrics.items.filter((e) => matches(e.institution_id))} month={monthKey(today)} />
 
       {!restricted && (
         <section aria-label="Feedbacks" className="mt-6">
