@@ -220,6 +220,7 @@ const ok = (c, m) => { console.log(`${c ? '✔' : '✘'} ${m}`); if (!c) fails++
     const [dlf] = await Promise.all([p.waitForEvent('download'), p.click('button[aria-label="Baixar leads dezembro.csv"]')]);
     ok(dlf.suggestedFilename() === 'leads dezembro.csv', 'baixar devolve o arquivo com o nome original');
     await p.click('button[aria-label="Editar leads dezembro.csv"]');
+    ok(await p.locator('role=dialog >> input').first().inputValue() === 'leads dezembro.csv', 'editar arquivo já abre com o nome preenchido');
     await p.locator('role=dialog >> select').selectOption({ label: 'UNICIVE' }); await p.click('role=dialog >> button:has-text("Salvar")');
     await p.waitForSelector('text=Arquivo atualizado.');
     ok(await p.locator('li:has-text("leads dezembro.csv") >> text=UNICIVE').count() === 1, 'arquivo ligado a uma BU');
