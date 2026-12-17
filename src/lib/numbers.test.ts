@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { insights, lastLaunched, lastMonths, periodAverage, rankOf, teamMonth, teamPeriod } from './numbers';
+import { insights, insights3m, lastLaunched, lastMonths, periodAverage, rankOf, teamMonth, teamPeriod } from './numbers';
 
 const e = (person_id: string, month: string, leads: number, enrollments: number, revenue: number | null, institution_id = 'i1') =>
   ({ person_id, institution_id, month, leads, enrollments, revenue });
@@ -61,5 +61,24 @@ describe('numbers', () => {
     expect(out.some((i) => /acima da média dos últimos 3 meses/.test(i.text))).toBe(true);
     expect(out.some((i) => /Conversão .* acima da média do time/.test(i.text))).toBe(true);
     expect(insights({ cur: { ...cur, revenue: null }, avg, team: null, n: 3, best: false })).toEqual([]);
+  });
+});
+
+describe('insights3m', () => {
+  const e = (person_id: string, month: string, leads: number, enrollments: number, revenue: number | null) => ({ person_id, institution_id: 'i', month, leads, enrollments, revenue });
+  const mine = [
+    e('a', '2026-06-01', 100, 10, 10000), e('a', '2026-07-01', 100, 10, 10000), e('a', '2026-08-01', 100, 10, 10000),
+    e('a', '2026-09-01', 100, 20, 12000), e('a', '2026-10-01', 100, 20, 15000), e('a', '2026-11-01', 100, 20, 18000),
+  ];
+  const others = ['2026-09-01', '2026-10-01', '2026-11-01'].map((m) => e('b', m, 100, 10, 8000));
+  it('compara com os 3 meses anteriores e com o time', () => {
+    const out = insights3m({ mine, entries: [...mine, ...others], end: '2026-11-01' }).map((x) => x.text);
+    expect(out).toContain('Faturamento médio de R$ 15.000,00/mês, 50% acima dos 3 meses anteriores (R$ 10.000,00).');
+    expect(out).toContain('Faturamento subiu nos 3 meses seguidos.');
+    expect(out.some((t) => t.startsWith('No trimestre, fatura acima da média por pessoa do time'))).toBe(true);
+    expect(out.some((t) => t.startsWith('Conversão de 20% no trimestre (+10 p.p. vs 3 meses anteriores; 5 p.p. acima do time (15%))'))).toBe(true);
+  });
+  it('menos de 2 meses lançados no trimestre → nada', () => {
+    expect(insights3m({ mine: [mine[5]], entries: mine, end: '2026-11-01' })).toEqual([]);
   });
 });

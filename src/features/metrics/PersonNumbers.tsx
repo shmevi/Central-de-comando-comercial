@@ -8,7 +8,7 @@ import { Sparkline } from '@/components/ui/fx';
 import { useToast } from '@/components/ui/toast';
 import type { Person, PersonMetric } from '@/domain/types';
 import { addMonths, conversion, fmtBRL, fmtPct, parseBRL, ticket, totals, type MonthTotals } from '@/lib/metrics';
-import { insights, lastLaunched, lastMonths, periodAverage, teamMonth, type InsightTone, type PeriodAverage } from '@/lib/numbers';
+import { insights, insights3m, lastLaunched, lastMonths, periodAverage, teamMonth, type InsightTone, type PeriodAverage } from '@/lib/numbers';
 import { displayName, displayRole } from '@/lib/people';
 import { cn } from '@/lib/utils';
 import { brlK, brlShort, Diff, int0, monthFull, monthLong, monthName, monthShort, PersonAvatar, pp } from './bits';
@@ -85,6 +85,8 @@ function PersonDetail({ person, mine, entries, people, institutionId, color, mon
   const rRev = rank((t) => t.revenue), rConv = rank(conversion);
   const best = !!cur && cur.revenue != null && months.every((m) => (totals(mine, m)?.revenue ?? -1) <= cur.revenue!);
   const reading = cur ? insights({ cur, avg, team: team && team.people > 1 ? team : null, n: win, best }) : [];
+  const reading3 = shown ? insights3m({ mine, entries, end: shown }) : [];
+  const q = shown ? lastMonths(shown, 3) : [];
   const pts = (f: (t: MonthTotals | null) => number | null, teamF?: (m: string) => number | null): Point[] =>
     months.map((m) => ({ label: win === 12 ? monthShort(m)[0].toUpperCase() : monthShort(m), full: monthFull(m), value: f(totals(mine, m)), team: teamF ? teamF(m) : undefined }));
 
@@ -153,13 +155,28 @@ function PersonDetail({ person, mine, entries, people, institutionId, color, mon
 
         <AverageTable mine={mine} shown={shown!} win={win} first={first} cur={cur} />
 
-        {reading.length > 0 && (
+        {(reading.length > 0 || reading3.length > 0) && (
           <Card className="fx-rise p-4" style={{ ['--i' as string]: 6 }}>
-            <h3 className="font-display text-lg">Leitura do mês</h3>
+            <h3 className="font-display text-lg">Leitura dos números</h3>
             <p className="mb-3 text-xs text-muted">Gerada a partir dos números, sem opinião de ninguém.</p>
-            <ul className="space-y-2">
-              {reading.map((r) => <li key={r.text} className="flex items-start gap-2.5 text-sm"><ToneIcon tone={r.tone} /><span>{r.text}</span></li>)}
-            </ul>
+            <div className={cn('grid gap-5', reading.length > 0 && reading3.length > 0 && 'lg:grid-cols-2')}>
+              {reading.length > 0 && (
+                <section aria-label="Leitura do mês" className="min-w-0">
+                  <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">Mês · {monthFull(shown!)}</h4>
+                  <ul className="space-y-2">
+                    {reading.map((r) => <li key={r.text} className="flex items-start gap-2.5 text-sm"><ToneIcon tone={r.tone} /><span>{r.text}</span></li>)}
+                  </ul>
+                </section>
+              )}
+              {reading3.length > 0 && (
+                <section aria-label="Leitura dos últimos 3 meses" className="min-w-0">
+                  <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">Últimos 3 meses · {monthShort(q[0])} a {monthShort(q[2])}</h4>
+                  <ul className="space-y-2">
+                    {reading3.map((r) => <li key={r.text} className="flex items-start gap-2.5 text-sm"><ToneIcon tone={r.tone} /><span>{r.text}</span></li>)}
+                  </ul>
+                </section>
+              )}
+            </div>
           </Card>
         )}
 
