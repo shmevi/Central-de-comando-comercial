@@ -1,6 +1,7 @@
 import { feedbackItems } from '@/features/people/feedbackText';
+import { byDay, byPerson, feedbackSummary, inPeriod, statusCounts, STATUS_LABEL, type PeriodFilter, type StatusFilter } from '@/features/people/feedbackGroups';
 import * as React from 'react';
-import { Lock, MessageSquarePlus, Pencil, Plus, Trash2, UserPlus } from 'lucide-react';
+import { ChevronDown, Lock, MessageSquarePlus, Pencil, Plus, Trash2, UserPlus } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import { actions, useCollection } from '@/data/store';
 import { useScope } from '@/app/scope';
@@ -167,6 +168,103 @@ function FeedbackSections({ f }: { f: Feedback }) {
   );
 }
 
+type FbMode = 'pessoa' | 'dia';
+const FB_MODE_KEY = 'ccc:feedbacks:agrupar';
+const statusText = (st: Feedback['status']) => STATUS_LABEL[st];
+
+/** Cabeçalho do feedback: data, BU, status, prazo e sigilo. */
+function FeedbackMeta({ f }: { f: Feedback }) {
+  return (
+    <span className="flex flex-wrap items-center gap-1 text-xs text-muted">{fmtDate(f.date)} <InstitutionBadge id={f.institution_id} />
+      <span className={cn('chip border-border', f.status === 'concluido' && 'text-success', f.status === 'em_acompanhamento' && 'text-gold')}>{statusText(f.status)}</span>
+      {f.deadline && <span className={cn('chip border-border', f.deadline < todayISO() && f.status !== 'concluido' && 'text-danger')}>Prazo {fmtDate(f.deadline)}</span>}
+      {f.confidential && <span className="chip border-border"><Lock size={10} />Confidencial</span>}
+    </span>
+  );
+}
+
+/** Um feedback que abre e fecha pela setinha. Fechado: só cabeçalho + resumo. */
+function FeedbackItem({ f, name, defaultOpen, onEdit, onDelete }: { f: Feedback; name?: string; defaultOpen: boolean; onEdit: (f: Feedback) => void; onDelete: (f: Feedback) => void }) {
+  const [open, setOpen] = React.useState(defaultOpen);
+  const id = `fb-${f.id}`;
+  return (
+    <div className="min-w-0">
+      <div className="flex items-start gap-2">
+        <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} aria-controls={id} className="-ml-1 flex min-w-0 flex-1 items-start gap-2 rounded-lg p-1 text-left transition hover:bg-surface-2">
+          <ChevronDown size={16} aria-hidden className={cn('mt-0.5 shrink-0 text-muted transition-transform duration-200', open ? 'rotate-0' : '-rotate-90')} />
+          <span className="min-w-0 flex-1">
+            {name && <span className="block font-semibold">{name} {f.is_demo && <DemoBadge />}</span>}
+            <FeedbackMeta f={f} />
+            {!open && <span className="mt-1 block text-xs text-muted">{feedbackSummary(f)}</span>}
+          </span>
+        </button>
+        <div className="flex shrink-0"><Button variant="ghost" size="icon" aria-label="Editar feedback" onClick={() => onEdit(f)}><Pencil size={15} /></Button><Button variant="ghost" size="icon" aria-label="Excluir feedback" onClick={() => onDelete(f)}><Trash2 size={15} /></Button></div>
+      </div>
+      {open && <div id={id} className="pl-7"><FeedbackSections f={f} /><FeedbackMetricsSummary f={f} /></div>}
+    </div>
+  );
+}
+
+/** Lista de feedbacks: agrupar por pessoa ou por dia, filtros de status e período. */
+function FeedbackList({ fs, nameOf, onEdit, onDelete }: { fs: Feedback[]; nameOf: (id: string) => string; onEdit: (f: Feedback) => void; onDelete: (f: Feedback) => void }) {
+  const today = todayISO();
+  const [mode, setModeState] = React.useState<FbMode>(() => { try { return localStorage.getItem(FB_MODE_KEY) === 'dia' ? 'dia' : 'pessoa'; } catch { return 'pessoa'; } });
+  const setMode = (m: FbMode) => { setModeState(m); try { localStorage.setItem(FB_MODE_KEY, m); } catch { /* sem armazenamento */ } };
+  const [status, setStatus] = React.useState<StatusFilter>('todos');
+  const [period, setPeriod] = React.useState<PeriodFilter>('tudo');
+  const inP = fs.filter((f) => inPeriod(f, period, today));
+  const counts = statusCounts(inP);
+  const list = inP.filter((f) => status === 'todos' || f.status === status);
+  const chips: StatusFilter[] = ['todos', 'aberto', 'em_acompanhamento', 'concluido'];
+
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <Segmented label="Agrupar feedbacks" value={mode} onChange={setMode} options={[{ value: 'pessoa', label: 'Por pessoa' }, { value: 'dia', label: 'Por dia' }]} />
+        <div role="radiogroup" aria-label="Status" className="flex flex-wrap gap-1.5">
+          {chips.map((c) => (
+            <button key={c} type="button" role="radio" aria-checked={status === c} onClick={() => setStatus(c)}
+              className={cn('inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition', status === c ? 'border-gold-300/60 bg-gold-300/10 text-fg' : 'border-border/70 text-muted hover:text-fg')}>
+              {c === 'todos' ? 'Todos' : statusText(c)}<span className="tabular-nums opacity-70">{counts[c]}</span>
+            </button>
+          ))}
+        </div>
+        <label className="ml-auto flex items-center gap-2 text-xs text-muted">Período
+          <select className="field h-9 w-auto py-1 pr-8 text-sm" value={period} onChange={(e) => setPeriod(e.target.value as PeriodFilter)}>
+            <option value="tudo">Tudo</option><option value="30">Últimos 30 dias</option><option value="90">Últimos 90 dias</option><option value="ano">Este ano</option>
+          </select>
+        </label>
+      </div>
+      {list.length === 0 ? <p className="py-6 text-center text-sm text-muted">Nenhum feedback com esses filtros.</p> : mode === 'pessoa' ? (
+        <ul className="space-y-2">
+          {byPerson(list).map((g) => (
+            <li key={g.person_id}><Card className="p-4 sm:p-5">
+              <div className="mb-2 flex items-baseline justify-between gap-2">
+                <h3 className="font-semibold">{nameOf(g.person_id)}</h3>
+                <span className="text-xs text-muted">{g.items.length} {g.items.length === 1 ? 'feedback' : 'feedbacks'}</span>
+              </div>
+              <div className="space-y-3 divide-y divide-border/50 [&>*+*]:pt-3">
+                {g.items.map((f, i) => <FeedbackItem key={f.id} f={f} defaultOpen={i === 0} onEdit={onEdit} onDelete={onDelete} />)}
+              </div>
+            </Card></li>
+          ))}
+        </ul>
+      ) : (
+        <div className="space-y-4">
+          {byDay(list, today).map((g) => (
+            <section key={g.date} aria-label={g.label}>
+              <h3 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted">{g.label} <span className="font-normal normal-case">· {g.items.length}</span></h3>
+              <ul className="space-y-2">
+                {g.items.map((f) => <li key={f.id}><Card className="p-4"><FeedbackItem f={f} name={nameOf(f.person_id)} defaultOpen={false} onEdit={onEdit} onDelete={onDelete} /></Card></li>)}
+              </ul>
+            </section>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function Equipes() {
   const people = useCollection('people');
   const feedbacks = useCollection('feedbacks');
@@ -211,22 +309,7 @@ export default function Equipes() {
         ps.length === 0 ? <EmptyState title="Nenhuma pessoa" description="Cadastre a equipe comercial e vincule cada pessoa às instituições em que atua." action={<Button onClick={() => setNewP(true)}><Plus size={16} />Pessoa</Button>} />
           : <PeopleTab people={ps} restricted={restricted} onUnlock={() => setTab('feedbacks')} onEdit={setEditP} onFeedback={(p) => { setTab('feedbacks'); if (!restricted) setNewF(p.id); }} />
       ) : restricted ? <PinGate onUnlock={() => { unlockedThisSession = true; setUnlocked(true); }} /> : feedbacks.loading ? <Loading /> : fs.length === 0 ? <EmptyState title="Nenhum feedback" action={<Button onClick={() => setNewF('')}><Plus size={16} />Feedback</Button>} /> : (
-        <ul className="space-y-2">
-          {fs.map((f) => (
-            <li key={f.id}><Card className="p-5">
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div>
-                  <div className="font-semibold">{pById[f.person_id]?.name ?? 'Pessoa removida'} {f.is_demo && <DemoBadge />}</div>
-                  <div className="flex flex-wrap gap-1 text-xs text-muted">{fmtDate(f.date)} <InstitutionBadge id={f.institution_id} /><span className="chip border-border">{f.status === 'aberto' ? 'Aberto' : f.status === 'concluido' ? 'Concluído' : 'Em acompanhamento'}</span>
-                    {f.deadline && <span className={`chip border-border ${f.deadline < todayISO() && f.status !== 'concluido' ? 'text-danger' : ''}`}>Prazo {fmtDate(f.deadline)}</span>}{f.confidential && <span className="chip border-border"><Lock size={10} />Confidencial</span>}</div>
-                </div>
-                <div className="flex"><Button variant="ghost" size="icon" aria-label="Editar feedback" onClick={() => setEditF(f)}><Pencil size={15} /></Button><Button variant="ghost" size="icon" aria-label="Excluir feedback" onClick={() => delF(f)}><Trash2 size={15} /></Button></div>
-              </div>
-              <FeedbackSections f={f} />
-              <FeedbackMetricsSummary f={f} />
-            </Card></li>
-          ))}
-        </ul>
+        <FeedbackList fs={fs} nameOf={(id) => pById[id]?.name ?? 'Pessoa removida'} onEdit={setEditF} onDelete={delF} />
       )}
       <PersonDialog open={newP || !!editP} person={editP} onDelete={delP} onOpenChange={(o) => { if (!o) { setNewP(false); setEditP(null); } }} />
       <FeedbackDialog open={newF !== null || !!editF} feedback={editF} personId={newF ?? undefined} onOpenChange={(o) => { if (!o) { setNewF(null); setEditF(null); } }} />
