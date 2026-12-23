@@ -443,6 +443,13 @@ export interface VaultItem extends BaseEntity { iv: string; data: string }
 /** Cofre de senhas: sal e bloco de verificação da senha mestra (uma linha por usuário). */
 export interface VaultKey extends BaseEntity { salt: string; iterations: number; check_iv: string; check_data: string }
 
+/** Mapa do projeto (caixinhas ligadas): um por projeto. Caixinhas e ligações em JSON. */
+export interface ProjectMap extends BaseEntity {
+  project_id: ID;
+  nodes: { id: string; x: number; y: number; text: string; done: boolean }[];
+  edges: { id: string; source: string; target: string }[];
+}
+
 export interface EntityMap {
   institutions: Institution;
   tasks: Task;
@@ -473,6 +480,7 @@ export interface EntityMap {
   report_entries: ReportEntry;
   vault_items: VaultItem;
   vault_keys: VaultKey;
+  project_maps: ProjectMap;
   settings: Settings;
 }
 
@@ -480,5 +488,5 @@ export type Collection = keyof EntityMap;
 export const COLLECTIONS: Collection[] = [
   'institutions', 'tasks', 'routine_templates', 'routine_blocks', 'agenda_events', 'notes',
   'people', 'feedbacks', 'person_metrics', 'person_calls', 'call_goals', 'dispatch_plans', 'dispatches', 'dispatch_budgets', 'files', 'candidates', 'interviews', 'trainings', 'meetings', 'systems',
-  'improvements', 'objectives', 'projects', 'sync_logs', 'review_queue', 'notion_sync_state', 'report_entries', 'vault_items', 'vault_keys', 'settings',
+  'improvements', 'objectives', 'projects', 'sync_logs', 'review_queue', 'notion_sync_state', 'report_entries', 'vault_items', 'vault_keys', 'project_maps', 'settings',
 ];

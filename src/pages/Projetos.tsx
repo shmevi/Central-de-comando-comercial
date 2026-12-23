@@ -1,5 +1,7 @@
 import * as React from 'react';
-import { FolderKanban, Link2, Pencil, Plus, Trash2 } from 'lucide-react';
+import { ChevronRight, FolderKanban, Link2, Pencil, Plus, Trash2, Workflow } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { mapProgress } from '@/features/projects/mapModel';
 import { actions, useCollection } from '@/data/store';
 import { useScope } from '@/app/scope';
 import { PageHeader, Loading, ErrorState, EmptyState, Card, DemoBadge, Progress } from '@/components/ui/misc';
@@ -9,7 +11,7 @@ import { Dialog, useConfirm } from '@/components/ui/dialog';
 import { Checkbox, SelectField, TextArea, TextField } from '@/components/ui/form';
 import { InstitutionBadge, InstitutionSelect } from '@/components/domain/Institution';
 import { useToast } from '@/components/ui/toast';
-import type { Project, ProjectStep } from '@/domain/types';
+import type { Project, ProjectMap, ProjectStep } from '@/domain/types';
 import { fmtDate, todayISO } from '@/lib/time';
 import { uid, cn } from '@/lib/utils';
 
@@ -67,8 +69,25 @@ function ProjectDialog({ open, onOpenChange, item }: { open: boolean; onOpenChan
   );
 }
 
+/** Atalho para o mapa do projeto, com o progresso das caixinhas com OK. */
+function MapLink({ p, map }: { p: Project; map?: ProjectMap }) {
+  const prog = mapProgress(map);
+  return (
+    <Link to={`/projetos/${p.id}`} className="mt-3 flex items-center gap-3 rounded-xl border border-gold-300/30 bg-gold-300/5 px-3 py-2.5 transition hover:border-gold-300/60 hover:bg-gold-300/10">
+      <Workflow size={18} className="shrink-0 text-gold" aria-hidden />
+      <span className="min-w-0 flex-1">
+        <span className="block text-sm font-semibold">Mapa do projeto</span>
+        <span className="block text-xs text-muted">{prog.total ? `${prog.done} de ${prog.total} com OK` : 'Monte as etapas em caixinhas ligadas'}</span>
+      </span>
+      {prog.pct != null && <span className="text-sm font-semibold tabular-nums text-gold">{prog.pct}%</span>}
+      <ChevronRight size={16} className="shrink-0 text-muted" aria-hidden />
+    </Link>
+  );
+}
+
 export default function Projetos() {
   const projects = useCollection('projects');
+  const maps = useCollection('project_maps');
   const { matches } = useScope();
   const { confirmDelete, confirmNode } = useConfirm();
   const [editing, setEditing] = React.useState<Project | null>(null); const [creating, setCreating] = React.useState(false);
@@ -89,8 +108,9 @@ export default function Projetos() {
                     <div className="flex flex-wrap gap-1 text-xs text-muted"><InstitutionBadge id={p.institution_id} /><span className={cn('chip', p.status === 'concluido' ? 'border-success/60 text-success' : p.status === 'em_andamento' && p.status_confirmed ? 'border-gold-300/60 text-gold' : 'border-border')}>{statusLabel}</span>
                       {p.end_date && <span className={cn(p.end_date < today && p.status !== 'concluido' && 'text-danger')}>até {fmtDate(p.end_date)}</span>}</div></div>
                   <div className="flex"><Button variant="ghost" size="icon" aria-label={`Editar ${p.name}`} onClick={() => setEditing(p)}><Pencil size={15} /></Button>
-                    <Button variant="ghost" size="icon" aria-label={`Excluir ${p.name}`} onClick={() => confirmDelete('Excluir projeto', `“${p.name}”`, () => actions.remove('projects', p.id))}><Trash2 size={15} /></Button></div>
+                    <Button variant="ghost" size="icon" aria-label={`Excluir ${p.name}`} onClick={() => confirmDelete('Excluir projeto', `“${p.name}”`, async () => { const m = maps.items.find((x) => x.project_id === p.id); if (m) await actions.remove('project_maps', m.id); await actions.remove('projects', p.id); })}><Trash2 size={15} /></Button></div>
                 </div>
+                <MapLink p={p} map={maps.items.find((m) => m.project_id === p.id)} />
                 <div className="mt-3"><div className="mb-1 flex justify-between text-xs"><span className="text-muted">Etapas</span><span className="text-gold">{prog == null ? 'Sem etapas' : `${prog}%`}</span></div>{prog != null && <Progress value={prog} label={`Progresso de ${p.name}`} />}</div>
                 <ol className="mt-3 space-y-1 text-sm">
                   {p.steps.map((s) => (

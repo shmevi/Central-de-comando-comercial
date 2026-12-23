@@ -18,12 +18,13 @@ export const PAGE_LOADERS = {
   '/treinamentos': () => import('@/pages/Treinamentos'),
   '/reunioes': () => import('@/pages/Reunioes'),
   '/projetos': () => import('@/pages/Projetos'),
+  '/projetos/:id': () => import('@/features/projects/ProjectMapPage'),
   '/relatorios': () => import('@/pages/Relatorios'),
   '/senhas': () => import('@/pages/Senhas'),
   '/configuracoes': () => import('@/pages/Configuracoes'),
 } as const;
 type Path = keyof typeof PAGE_LOADERS;
-const HEAVY = new Set<Path>(['/relatorios', '/equipes/:personId']);
+const HEAVY = new Set<Path>(['/relatorios', '/equipes/:personId', '/projetos/:id']);
 
 const asked = new Set<string>();
 /** Pré-carrega código e dados de uma rota do menu. Idempotente e silencioso (falha não atrapalha a navegação). */
