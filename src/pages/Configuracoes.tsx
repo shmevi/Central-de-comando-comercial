@@ -208,7 +208,7 @@ function WorkdaySection() {
   );
 }
 
-const OPTIONAL_COLLECTIONS: string[] = ['notion_sync_state', 'person_metrics', 'person_calls', 'call_goals', 'dispatch_plans', 'dispatches', 'dispatch_budgets', 'files', 'vault_items', 'vault_keys'];
+const OPTIONAL_COLLECTIONS: string[] = ['notion_sync_state', 'person_metrics', 'person_calls', 'call_goals', 'dispatch_plans', 'dispatches', 'dispatch_budgets', 'files', 'vault_items', 'vault_keys', 'project_maps'];
 
 const TABS = [{ value: 'geral', label: 'Geral' }, { value: 'jornada', label: 'Jornada' }, { value: 'organizacao', label: 'Organização' }, { value: 'musica', label: 'Música' }, { value: 'dados', label: 'Dados' }] as const;
 type Tab = (typeof TABS)[number]['value'];

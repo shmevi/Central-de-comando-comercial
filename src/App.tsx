@@ -17,6 +17,7 @@ const WhatsApp = lazyPage(PAGE_LOADERS['/whatsapp']);
 const Arquivos = lazyPage(PAGE_LOADERS['/arquivos']);
 const Equipes = lazyPage(PAGE_LOADERS['/equipes']);
 const EquipePessoa = lazyPage(PAGE_LOADERS['/equipes/:personId']);
+const ProjetoMapa = lazyPage(PAGE_LOADERS['/projetos/:id']);
 const Treinamentos = lazyPage(PAGE_LOADERS['/treinamentos']);
 const Reunioes = lazyPage(PAGE_LOADERS['/reunioes']);
 const Projetos = lazyPage(PAGE_LOADERS['/projetos']);
@@ -49,6 +50,7 @@ function Gate() {
             <Route path="treinamentos" element={<Treinamentos />} />
             <Route path="reunioes" element={<Reunioes />} />
             <Route path="projetos" element={<Projetos />} />
+            <Route path="projetos/:id" element={<ProjetoMapa />} />
             <Route path="relatorios" element={<Relatorios />} />
             <Route path="senhas" element={<Senhas />} />
             <Route path="configuracoes" element={<Configuracoes />} />

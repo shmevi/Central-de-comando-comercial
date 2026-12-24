@@ -140,6 +140,18 @@ const ok = (c, m) => { console.log(`${c ? '✔' : '✘'} ${m}`); if (!c) fails++
   await p.click('role=radio[name="Time"]'); await p.waitForSelector('a:has-text("Equipes › Números")');
   ok(true, 'aba Time aponta para Equipes › Números');
 
+  // Projetos: mapa com caixinhas ligadas; OK conta no progresso do cartão e fica salvo
+  await p.goto(BASE + '/projetos'); await p.waitForTimeout(400);
+  await p.click('button:has-text("Projeto")'); await p.fill('role=dialog >> label:has-text("Nome") >> xpath=following-sibling::input', 'Projeto Mapa E2E');
+  await p.click('role=dialog >> button:has-text("Salvar")'); await p.waitForTimeout(300);
+  await p.locator('li:has-text("Projeto Mapa E2E") >> text=Mapa do projeto').click(); await p.waitForSelector('.react-flow__node');
+  { const root = p.locator('.react-flow__node').first(); await root.hover(); await root.locator('button[aria-label="Nova caixinha ligada a esta"]').click();
+    const ta = p.locator('textarea[aria-label="Texto da caixinha"]'); await ta.waitFor(); await ta.fill('Etapa E2E'); await ta.press('Enter'); }
+  await p.click('button[aria-label="Marcar OK em Etapa E2E"]'); await p.waitForSelector('text=Salvo');
+  ok(await p.locator('.react-flow__edge').count() === 1, 'mapa: caixinha nova já sai ligada');
+  await p.click('a[aria-label="Voltar aos projetos"]'); await p.waitForTimeout(400);
+  ok(await p.locator('li:has-text("Projeto Mapa E2E") >> text=1 de 2 com OK').count() === 1, 'mapa: OK conta no progresso do projeto e fica salvo');
+
   // Senhas: cria cofre com senha mestra, guarda um login, tranca, senha errada não abre, certa abre
   await p.goto(BASE + '/senhas'); await p.waitForSelector('text=Criar cofre de senhas');
   await p.fill('label:has-text("Senha mestra") >> xpath=following-sibling::input', 'mestra-e2e-123');
