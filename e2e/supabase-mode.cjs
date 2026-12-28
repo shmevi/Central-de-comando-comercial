@@ -253,6 +253,15 @@ async function handle(route) {
   ok(!(await p.url()).includes('google_code'), 'Google Agenda: o código sai da barra de endereço');
   await p.goto(BASE + '/agenda');
   ok(await p.locator('text=Compromisso do Google (e2e) >> visible=true').first().waitFor({ timeout: 8000 }).then(() => true, () => false), 'Google Agenda: evento do Google aparece na Agenda');
+  // Automática: em qualquer tela e, com a Central aberta, de tempos em tempos.
+  const syncs = () => gc.ops.filter((o) => o === 'sync').length;
+  const until = async (fn) => { for (let i = 0; i < 80 && !fn(); i++) await new Promise((r) => setTimeout(r, 100)); return fn(); };
+  const p2 = await ctx.newPage(); await p2.clock.install();
+  let before = syncs(); await p2.goto(BASE + '/'); await p2.waitForSelector('#quick-note');
+  ok(await until(() => syncs() > before), 'Google Agenda: sincroniza sozinho também fora da Agenda');
+  await p2.waitForTimeout(2500); before = syncs(); await p2.clock.fastForward('05:05');
+  ok(await until(() => syncs() > before), 'Google Agenda: sincroniza sozinho a cada 5 minutos');
+  await p2.close();
   await p.goto(BASE + '/configuracoes'); await p.click('button:has-text("Desconectar")'); await p.click('[role=dialog] button:has-text("Desconectar")');
   ok(await p.locator('button:has-text("Conectar Google Agenda")').waitFor({ timeout: 8000 }).then(() => true, () => false), 'Google Agenda: desconecta');
   await p.goto(BASE + '/'); await p.waitForSelector('#quick-note');
