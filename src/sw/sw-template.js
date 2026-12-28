@@ -35,7 +35,10 @@ async function page(request) {
   const cache = await caches.open(SHELL);
   try {
     const res = await Promise.race([fetch(request), timeout(NAV_TIMEOUT)]);
-    if (res.ok && (res.headers.get('content-type') || '').includes('text/html')) cache.put('/index.html', res.clone());
+    // Páginas estáticas (ex.: /privacidade.html) não podem tomar o lugar da cópia do app.
+    const path = new URL(request.url).pathname;
+    const isApp = !path.endsWith('.html') || path === '/index.html';
+    if (isApp && res.ok && (res.headers.get('content-type') || '').includes('text/html')) cache.put('/index.html', res.clone());
     return res;
   } catch {
     return (await cache.match('/index.html')) || (await caches.match('/index.html')) || Response.error();
