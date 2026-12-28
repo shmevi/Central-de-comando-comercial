@@ -6,6 +6,7 @@ Cada usuário conecta a própria conta Google em **Configurações → Google Ag
 - **Central → Google:** eventos da Agenda e reuniões, dos últimos 7 dias em diante, no calendário principal. Editar ou
   excluir na Central atualiza ou apaga o mesmo evento. De reuniões vão só título e horário.
 - **Google → Central:** os eventos do período aberto na tela aparecem na Agenda (clique para abrir no Google).
+  Em Reuniões, "Meus compromissos" lista os do Google e os da Agenda, de hoje aos próximos 30 dias.
   Alterar no Google um evento que veio da Central **não** altera a Central.
 - A sincronização é automática: em qualquer tela ao abrir a Central, depois de cada alteração na agenda ou nas
   reuniões, a cada 5 minutos e ao voltar para a aba ou para a internet. "Sincronizar agora" força na hora.
