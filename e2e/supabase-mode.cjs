@@ -20,6 +20,7 @@ const NP = { person: 'e2e00000000000000000000000000001', tasks: 'e2e0db000000000
 const EDIT = '2026-11-07T12:00:00.000Z';
 const krStatus = {};
 const wa = { state: 'missing', sent: [] }; const waCalls = [];
+const gc = { users: new Set(), ops: [] };
 function notionRead() {
   const people = { type: 'people', ids: [NP.person] };
   const task = (id, title, status, group, prio, due) => ({ id, last_edited_time: EDIT, parent_data_source_id: NP.tasks, archived: false, properties: {
@@ -84,6 +85,20 @@ async function handle(route) {
     if (body.op === 'read') return json(200, { ok: true });
     if (body.op === 'send') { const m = { id: `S${wa.sent.length}`, jid: body.jid, fromMe: true, at: Date.now(), type: 'text', text: body.text, status: 'sent', hasMedia: false }; wa.sent.push(m); return json(200, { message: m }); }
     return json(400, { code: 'bad_request', error: 'Operação desconhecida.' });
+  }
+  // Edge Function google-calendar simulada: cada usuário tem a própria conexão.
+  if (url.pathname === '/functions/v1/google-calendar') {
+    const uidG = userFromAuth(req.headers()['authorization'] || '');
+    const body = JSON.parse(req.postData() || '{}');
+    gc.ops.push(body.op);
+    const on = gc.users.has(uidG);
+    if (body.op === 'auth_url') return json(200, { url: 'https://accounts.google.com/o/oauth2/v2/auth?state=st-e2e' });
+    if (body.op === 'finish') { if (body.state !== 'st-e2e') return json(403, { code: 'bad_state', error: 'Pedido expirado.' }); gc.users.add(uidG); return json(200, { connected: true, account: 'coord@gmail.example' }); }
+    if (body.op === 'disconnect') { gc.users.delete(uidG); return json(200, { connected: false }); }
+    if (!on) return json(200, { connected: false });
+    if (body.op === 'status') return json(200, { connected: true, account: 'coord@gmail.example', lastSyncAt: new Date().toISOString(), needsReconnect: false });
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Recife' }).format(new Date());
+    return json(200, { connected: true, account: 'coord@gmail.example', pushed: { saved: 0, removed: 0, pending: 0, failed: 0 }, events: body.from ? [{ id: 'g1', date: today, start: '09:00', end: '10:00', title: 'Compromisso do Google (e2e)', allDay: false, free: false, link: 'https://calendar.google.com/e2e' }] : [] });
   }
   // Edge Function notion-sync simulada (modo "read"): só para quem tem vínculo; páginas fictícias de e2e.
   if (url.pathname === '/functions/v1/notion-sync') {
@@ -229,6 +244,17 @@ async function handle(route) {
   await p.fill('#wa-texto', 'Olá! Te mando a grade.'); await p.keyboard.press('Enter');
   ok(await p.locator('[role="log"] >> text=Olá! Te mando a grade.').waitFor({ timeout: 5000 }).then(() => true, () => false) && wa.sent.length === 1, 'Supabase: mensagem enviada pela função');
   ok(waCalls.includes('read') && !Object.keys(db).some((t) => /wa_|whats/.test(t)), 'Supabase: marca como lida e não grava mensagens em tabela');
+  await p.goto(BASE + '/'); await p.waitForSelector('#quick-note');
+
+  // Google Agenda: conectar → autorizar (simulado) → voltar → ver o evento na Agenda → desconectar
+  await ctx.route('https://accounts.google.com/**', (r) => r.fulfill({ status: 302, headers: { Location: `${BASE}/configuracoes#google_code=c-e2e&google_state=st-e2e` } }));
+  await p.goto(BASE + '/configuracoes'); await p.click('button:has-text("Conectar Google Agenda")');
+  ok(await p.locator('text=Conectado como').waitFor({ timeout: 8000 }).then(() => true, () => false), 'Google Agenda: conecta e volta para a Central');
+  ok(!(await p.url()).includes('google_code'), 'Google Agenda: o código sai da barra de endereço');
+  await p.goto(BASE + '/agenda');
+  ok(await p.locator('text=Compromisso do Google (e2e) >> visible=true').first().waitFor({ timeout: 8000 }).then(() => true, () => false), 'Google Agenda: evento do Google aparece na Agenda');
+  await p.goto(BASE + '/configuracoes'); await p.click('button:has-text("Desconectar")'); await p.click('[role=dialog] button:has-text("Desconectar")');
+  ok(await p.locator('button:has-text("Conectar Google Agenda")').waitFor({ timeout: 8000 }).then(() => true, () => false), 'Google Agenda: desconecta');
   await p.goto(BASE + '/'); await p.waitForSelector('#quick-note');
 
   // sem sinal (servidor inacessível): abre com a cópia do aparelho, guarda alterações e envia ao voltar
