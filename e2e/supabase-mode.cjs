@@ -253,6 +253,8 @@ async function handle(route) {
   ok(!(await p.url()).includes('google_code'), 'Google Agenda: o código sai da barra de endereço');
   await p.goto(BASE + '/agenda');
   ok(await p.locator('text=Compromisso do Google (e2e) >> visible=true').first().waitFor({ timeout: 8000 }).then(() => true, () => false), 'Google Agenda: evento do Google aparece na Agenda');
+  await p.goto(BASE + '/reunioes');
+  ok(await p.locator('main li:has-text("Compromisso do Google (e2e)")').waitFor({ timeout: 8000 }).then(() => true, () => false), 'Google Agenda: compromisso aparece em Reuniões');
   // Automática: em qualquer tela e, com a Central aberta, de tempos em tempos.
   const syncs = () => gc.ops.filter((o) => o === 'sync').length;
   const until = async (fn) => { for (let i = 0; i < 80 && !fn(); i++) await new Promise((r) => setTimeout(r, 100)); return fn(); };

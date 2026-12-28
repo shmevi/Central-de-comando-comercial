@@ -15,7 +15,7 @@ import type { Meeting } from '@/domain/types';
 import { fmtDate, todayISO, toMin } from '@/lib/time';
 import { findConflicts } from '@/lib/conflicts';
 import { uid } from '@/lib/utils';
-import { signatureOf, useGoogleCalendar } from '@/features/google/useGoogleCalendar';
+import { Compromissos } from '@/features/google/Compromissos';
 
 export const MEETING_TEMPLATES: Record<string, { title: string; agenda: string; duration: number }> = {
   livre: { title: '', agenda: '', duration: 60 },
@@ -91,8 +91,6 @@ function MeetingDialog({ open, onOpenChange, meeting }: { open: boolean; onOpenC
 
 export default function Reunioes() {
   const meetings = useCollection('meetings');
-  // Criou, editou ou excluiu uma reunião: o Google Agenda (se conectado) é atualizado.
-  useGoogleCalendar(meetings.loaded ? signatureOf(meetings.items) : null);
   const { matches } = useScope();
   const { confirmDelete, confirmNode } = useConfirm();
   const toast = useToast();
@@ -121,6 +119,7 @@ export default function Reunioes() {
     <div>
       <PageHeader title="Reuniões" subtitle={`${list.length} reunião(ões) · ${pending.length} encaminhamento(s) pendente(s)`} actions={<Button onClick={() => setCreating(true)}><ClipboardPlus size={16} />Nova reunião</Button>} />
       <SearchInput id="busca-r" className="mb-3 max-w-md" placeholder="Buscar em título, pauta e decisões…" value={q} onChange={setQ} />
+      <Compromissos query={q} />
       {meetings.error ? <ErrorState message={meetings.error} onRetry={meetings.reload} /> : meetings.loading ? <Loading /> : list.length === 0 ? <EmptyState title="Nenhuma reunião" description="Use os modelos para criar pauta, registrar decisões e encaminhamentos." action={<Button onClick={() => setCreating(true)}><Plus size={16} />Nova reunião</Button>} /> : (
         <div className="grid gap-5 lg:grid-cols-[1fr_340px] [&>*]:min-w-0">
           <ul className="space-y-2">
