@@ -7,6 +7,7 @@ import { prefetchIdle, prefetchRoute } from '@/app/routes';
 import { useCompactOnScroll } from './useCompactOnScroll';
 import { usePushDrawer } from './usePushDrawer';
 import { NetStatus } from './NetStatus';
+import { GoogleAutoSync } from '@/features/google/GoogleAutoSync';
 import { MusicProvider } from '@/features/music/music';
 import { MiniPlayer, MusicButton } from '@/features/music/MiniPlayer';
 
@@ -188,6 +189,7 @@ function Shell() {
           <div className="flex items-center gap-1"><MusicButton /><DiarioChat /><GlobalSearch /><ScopeSelect /><ThemeToggle /></div>
         </header>
         <NetStatus />
+        {mode === 'supabase' && loc.pathname !== '/agenda' && loc.pathname !== '/reunioes' && <GoogleAutoSync />}
         <main id="conteudo" className="shell-push-main mx-auto w-full max-w-7xl flex-1 px-4 pb-28 pt-6 sm:px-6 lg:px-8 lg:pb-12 lg:pt-8">
           <ErrorBoundary resetKey={loc.pathname}>
             <React.Suspense fallback={<Loading />}><div key={loc.pathname} className="fx-pane"><Outlet /></div></React.Suspense>

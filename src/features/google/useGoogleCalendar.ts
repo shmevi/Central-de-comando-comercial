@@ -7,10 +7,15 @@ export type GooglePhase = 'loading' | 'hidden' | 'disconnected' | 'connected' | 
 export interface GoogleCalendarState { phase: GooglePhase; events: GoogleEvent[]; account?: string; lastSyncAt?: string | null; error?: string }
 
 const EMPTY: GoogleEvent[] = [];
+/** De quanto em quanto tempo sincroniza sozinho com a Central aberta. */
+export const AUTO_SYNC_MS = 5 * 60_000;
+/** Voltar várias vezes seguidas para a aba não repete a sincronização antes disso. */
+const MIN_GAP_MS = 30_000;
 
 /**
- * Sincroniza ao abrir a tela e sempre que `signature` mudar (algo foi criado, editado ou excluído):
- * envia a Central para o Google e, com `from`/`to`, traz os eventos do período.
+ * Sincroniza sozinho: ao abrir a tela, sempre que `signature` mudar (algo foi criado, editado ou excluído),
+ * a cada 5 minutos e ao voltar para a Central (aba, janela ou internet).
+ * Envia a Central para o Google e, com `from`/`to`, traz os eventos do período.
  */
 export function useGoogleCalendar(signature: string | null, from?: string, to?: string) {
   const enabled = DATA_MODE === 'supabase';
@@ -18,6 +23,24 @@ export function useGoogleCalendar(signature: string | null, from?: string, to?: 
   const [tick, setTick] = React.useState(0);
   const run = React.useRef(0);
   const last = React.useRef<string | null>(null);
+  const startedAt = React.useRef(0);
+  const off = !enabled || signature === null;
+
+  React.useEffect(() => {
+    if (off) return;
+    const again = () => setTick((t) => t + 1);
+    const wake = () => { if (document.visibilityState === 'visible' && Date.now() - startedAt.current >= MIN_GAP_MS) again(); };
+    const timer = setInterval(wake, AUTO_SYNC_MS);
+    window.addEventListener('focus', wake);
+    window.addEventListener('online', again);
+    document.addEventListener('visibilitychange', wake);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('focus', wake);
+      window.removeEventListener('online', again);
+      document.removeEventListener('visibilitychange', wake);
+    };
+  }, [off]);
 
   React.useEffect(() => {
     if (!enabled || signature === null) return;
@@ -26,6 +49,7 @@ export function useGoogleCalendar(signature: string | null, from?: string, to?: 
     const wait = last.current !== null && last.current !== signature ? 1500 : 0;
     last.current = signature;
     const timer = setTimeout(async () => {
+      startedAt.current = Date.now();
       try {
         let r = await callGoogle({ op: 'sync', from, to });
         // O servidor grava em lotes: repete enquanto houver pendências (com um teto).

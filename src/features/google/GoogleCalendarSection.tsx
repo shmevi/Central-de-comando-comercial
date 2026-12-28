@@ -66,7 +66,7 @@ export function GoogleCalendarSection() {
   return (
     <Card className="p-5">
       <h2 className="flex items-center gap-2 font-display text-base font-semibold tracking-wide"><CalendarDays size={16} className="text-gold" aria-hidden />Google Agenda</h2>
-      <p className="mt-1 text-xs text-muted">Seus eventos do Google aparecem na Agenda da Central, e os eventos e reuniões da Central vão para o seu calendário principal. De reuniões vão só título e horário.</p>
+      <p className="mt-1 text-xs text-muted">Seus eventos do Google aparecem na Agenda da Central, e os eventos e reuniões da Central vão para o seu calendário principal. De reuniões vão só título e horário. A sincronização é automática.</p>
       <div className="mt-3 space-y-3 text-sm">
         {problem ? <p role="alert" className="text-danger">{problem}</p> : !info ? <p role="status" className="text-muted">Conferindo…</p> : info.connected ? (
           <>
