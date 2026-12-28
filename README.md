@@ -78,6 +78,8 @@ Nenhum projeto Supabase foi criado ou conectado por este repositório. Siga na o
      Para conferir depois de rodar: `supabase/conferir_0010.sql` no SQL Editor — todas as linhas devem vir **OK**.
    - `0011_whatsapp.sql` — WhatsApp na Central: `whatsapp_access` (quem pode usar) e `wa_signals` (avisos de mensagem
      nova, sem texto, via Realtime). Só adiciona; pode ser reaplicada. Servidor e Edge Function: veja `docs/WHATSAPP.md`.
+   - `0017_google_agenda.sql` — Google Agenda (vínculo, tokens cifrados e eventos enviados). Só adiciona; pode ser
+     reaplicada. Edge Function e segredos: veja `docs/GOOGLE_AGENDA.md`.
 3. **Fechar o cadastro público** — **Authentication → Sign In / Providers** → desligue **Allow new users to sign up**.
    Deixe **Email** ligado e **Confirm email** ligado.
 4. **Criar o seu usuário** — **Authentication → Users → Add user → Create new user**: e-mail, senha forte e marque

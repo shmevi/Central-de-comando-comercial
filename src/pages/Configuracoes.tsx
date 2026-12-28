@@ -23,6 +23,7 @@ import { BrandLogo, useBrandLogo } from '@/components/layout/BrandLogo';
 import { PillTabs } from '@/components/ui/pill-tabs';
 import { retimeBreak } from '@/features/routine/templateBreak';
 import { MusicSettings } from '@/features/music/MusicSettings';
+import { GoogleCalendarSection } from '@/features/google/GoogleCalendarSection';
 
 function Section({ title, children, description }: { title: string; description?: string; children: React.ReactNode }) {
   return (
@@ -273,6 +274,7 @@ export default function Configuracoes() {
       <PillTabs label="Seções das configurações" value={tab} onChange={setTab} options={TABS} />
       {tab === 'geral' && (
       <div className={grid}>
+        <GoogleCalendarSection />
         <LogoSection />
         <Section title="Perfil e aparência">
           <TextField label="Como devo chamar você?" defaultValue={settings.display_name} onBlur={(e) => e.target.value.trim() && save({ display_name: e.target.value.trim() })} />

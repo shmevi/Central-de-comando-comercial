@@ -15,6 +15,7 @@ import type { Meeting } from '@/domain/types';
 import { fmtDate, todayISO, toMin } from '@/lib/time';
 import { findConflicts } from '@/lib/conflicts';
 import { uid } from '@/lib/utils';
+import { signatureOf, useGoogleCalendar } from '@/features/google/useGoogleCalendar';
 
 export const MEETING_TEMPLATES: Record<string, { title: string; agenda: string; duration: number }> = {
   livre: { title: '', agenda: '', duration: 60 },
@@ -90,6 +91,8 @@ function MeetingDialog({ open, onOpenChange, meeting }: { open: boolean; onOpenC
 
 export default function Reunioes() {
   const meetings = useCollection('meetings');
+  // Criou, editou ou excluiu uma reunião: o Google Agenda (se conectado) é atualizado.
+  useGoogleCalendar(meetings.loaded ? signatureOf(meetings.items) : null);
   const { matches } = useScope();
   const { confirmDelete, confirmNode } = useConfirm();
   const toast = useToast();
