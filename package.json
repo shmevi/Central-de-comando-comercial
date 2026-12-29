@@ -16,7 +16,9 @@
     "preview:prod": "node e2e/serve-dist.cjs",
     "test:supabase": "node e2e/run.cjs supabase",
     "build:edge": "node scripts/build-edge.mjs",
-    "check": "npm run lint:types && npm test && node scripts/sync-headers.mjs --check && npm run build"
+    "check": "npm run check:mcp && npm run lint:types && npm test && node scripts/sync-headers.mjs --check && npm run build",
+    "build:mcp": "node scripts/build-mcp.mjs",
+    "check:mcp": "node scripts/build-mcp.mjs --check"
   },
   "dependencies": {
     "@fontsource/barlow-condensed": "^5.3.0",

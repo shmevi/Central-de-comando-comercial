@@ -173,8 +173,10 @@ const ok = (c, m) => { console.log(`${c ? '✔' : '✘'} ${m}`); if (!c) fails++
   await p.click('role=dialog >> role=radio[name="4 de 5"]'); await p.fill('role=dialog >> label:has-text("Review") >> xpath=following-sibling::textarea', 'Review E2E muito bom');
   await p.click('role=dialog >> button:has-text("Salvar livro")'); await p.waitForSelector('text=Review E2E muito bom');
   ok(await p.locator('[aria-label="Nota 4 de 5"]').count() >= 1 && await p.locator('text=1/4').count() === 1, 'metas: livro com nota e review conta na meta');
-  const encGoals = await p.evaluate(() => Object.keys(localStorage).filter((k) => k.includes('goal_items')).map((k) => localStorage.getItem(k)).join(''));
-  ok(encGoals.length > 0 && !encGoals.includes('Review E2E') && !encGoals.includes('Reserva E2E'), 'metas: conteúdo guardado cifrado');
+  await p.click('button:has-text("Trancar")'); await p.waitForSelector('text=Metas trancadas');
+  ok(await p.locator('text=Reserva E2E').count() === 0, 'metas: trancar esconde as metas até digitar a senha');
+  await p.fill('label:has-text("Senha das metas") >> xpath=following-sibling::input', 'metas-e2e-123'); await p.click('button:has-text("Abrir minhas metas")');
+  await p.waitForSelector('text=Reserva E2E');
 
   // Senhas: cria cofre com senha mestra, guarda um login, tranca, senha errada não abre, certa abre
   await p.goto(BASE + '/senhas'); await p.waitForSelector('text=Criar cofre de senhas');
