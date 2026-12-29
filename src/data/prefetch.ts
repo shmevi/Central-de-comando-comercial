@@ -20,5 +20,6 @@ export const ROUTE_DATA: Record<string, readonly Collection[]> = {
   '/projetos': ['projects', 'project_maps'],
   '/relatorios': ['routine_blocks', 'report_entries', 'notes'],
   '/senhas': ['vault_items', 'vault_keys'],
+  '/metas': ['goal_items', 'goal_keys'],
   '/configuracoes': ['routine_templates', 'tasks'],
 };

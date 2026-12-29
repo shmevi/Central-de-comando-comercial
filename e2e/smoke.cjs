@@ -1,7 +1,7 @@
 // Teste de fumaça E2E: node e2e/smoke.cjs [baseURL]  (requer `npm run dev` ativo)
 const { chromium } = require('playwright');
 const BASE = process.argv[2] || 'http://localhost:5173';
-const ROUTES = ['/', '/rotina', '/agenda', '/disparos', '/disparos?aba=rotina', '/disparos?aba=orcamento', '/disparos?aba=graficos', '/arquivos', '/equipes', '/equipes?aba=numeros', '/equipes?aba=ligacoes', '/treinamentos', '/reunioes', '/projetos', '/relatorios', '/senhas', '/configuracoes'];
+const ROUTES = ['/', '/rotina', '/agenda', '/disparos', '/disparos?aba=rotina', '/disparos?aba=orcamento', '/disparos?aba=graficos', '/arquivos', '/equipes', '/equipes?aba=numeros', '/equipes?aba=ligacoes', '/treinamentos', '/reunioes', '/projetos', '/relatorios', '/senhas', '/metas', '/configuracoes'];
 let fails = 0;
 const recifeToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Recife' }).format(new Date());
 const isoMinusDays = (iso, n) => { const d = new Date(`${iso}T12:00:00Z`); d.setUTCDate(d.getUTCDate() - n); return d.toISOString().slice(0, 10); };
@@ -151,6 +151,30 @@ const ok = (c, m) => { console.log(`${c ? '✔' : '✘'} ${m}`); if (!c) fails++
   ok(await p.locator('.react-flow__edge').count() === 1, 'mapa: caixinha nova já sai ligada');
   await p.click('a[aria-label="Voltar aos projetos"]'); await p.waitForTimeout(400);
   ok(await p.locator('li:has-text("Projeto Mapa E2E") >> text=1 de 2 com OK').count() === 1, 'mapa: OK conta no progresso do projeto e fica salvo');
+
+  // Metas pessoais: senha própria; meta de valor sobe com avanço; meta de livros guarda nota e review; conteúdo cifrado
+  await p.goto(BASE + '/metas'); await p.waitForSelector('text=Criar senha das metas');
+  await p.fill('label:has-text("Senha das metas") >> xpath=following-sibling::input', 'metas-e2e-123');
+  await p.fill('label:has-text("Repita a senha") >> xpath=following-sibling::input', 'metas-e2e-123');
+  await p.click('button:has-text("Criar senha e entrar")'); await p.waitForSelector('text=Nenhuma meta ainda');
+  await p.click('button:has-text("Nova meta")');
+  await p.fill('role=dialog >> label:has-text("Qual é a meta?") >> xpath=following-sibling::input', 'Reserva E2E');
+  await p.fill('role=dialog >> label:has-text("Meta") >> nth=1 >> xpath=following-sibling::input', '1000');
+  await p.click('role=dialog >> button:has-text("Começar a escalada")'); await p.waitForSelector('button:has-text("Registrar avanço")');
+  await p.click('button:has-text("Registrar avanço")'); await p.fill('role=dialog >> label:has-text("Quanto avançou") >> xpath=following-sibling::input', '300');
+  await p.click('role=dialog >> button:has-text("Subir")'); await p.waitForSelector('text=Acampamento 25%');
+  ok(await p.locator('text=30% · R$ 300 de R$ 1.000').count() === 1, 'metas: avanço sobe a montanha e registra o acampamento no diário');
+  await p.click('button:has-text("Metas") >> nth=0'); await p.click('button:has-text("Nova meta")');
+  await p.fill('role=dialog >> label:has-text("Qual é a meta?") >> xpath=following-sibling::input', 'Livros E2E');
+  await p.click('role=dialog >> role=radio[name=/Livros/]');
+  await p.fill('role=dialog >> label:has-text("Quantos livros") >> xpath=following-sibling::input', '4');
+  await p.click('role=dialog >> button:has-text("Começar a escalada")'); await p.waitForSelector('button:has-text("Adicionar livro")');
+  await p.click('button:has-text("Adicionar livro")'); await p.fill('role=dialog >> label:has-text("Título") >> xpath=following-sibling::input', 'Livro E2E');
+  await p.click('role=dialog >> role=radio[name="4 de 5"]'); await p.fill('role=dialog >> label:has-text("Review") >> xpath=following-sibling::textarea', 'Review E2E muito bom');
+  await p.click('role=dialog >> button:has-text("Salvar livro")'); await p.waitForSelector('text=Review E2E muito bom');
+  ok(await p.locator('[aria-label="Nota 4 de 5"]').count() >= 1 && await p.locator('text=1/4').count() === 1, 'metas: livro com nota e review conta na meta');
+  const encGoals = await p.evaluate(() => Object.keys(localStorage).filter((k) => k.includes('goal_items')).map((k) => localStorage.getItem(k)).join(''));
+  ok(encGoals.length > 0 && !encGoals.includes('Review E2E') && !encGoals.includes('Reserva E2E'), 'metas: conteúdo guardado cifrado');
 
   // Senhas: cria cofre com senha mestra, guarda um login, tranca, senha errada não abre, certa abre
   await p.goto(BASE + '/senhas'); await p.waitForSelector('text=Criar cofre de senhas');

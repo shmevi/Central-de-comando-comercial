@@ -183,3 +183,18 @@
 
   .scrollbar-thin { scrollbar-width: thin; scrollbar-color: rgb(var(--border)) transparent; }
 }
+
+/* Metas: montanha (trilha se desenha, marcador chega depois, bandeira se ergue no topo) */
+.goal-trail { stroke-dasharray: var(--len) 9999; stroke-dashoffset: var(--len); animation: goal-draw 1.1s cubic-bezier(.3,.7,.2,1) .1s forwards; }
+.goal-marker { transform: translate(var(--x), var(--y)); opacity: 0; animation: goal-in .45s ease-out 1s forwards; }
+.goal-flag { transform-box: fill-box; transform-origin: 0% 100%; animation: goal-flag .9s cubic-bezier(.3,1.4,.5,1) .9s both; }
+.goal-glow { animation: goal-pulse 3.2s ease-in-out infinite; }
+@keyframes goal-draw { to { stroke-dashoffset: 0; } }
+@keyframes goal-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes goal-flag { from { transform: scaleY(0); opacity: 0; } to { transform: scaleY(1); opacity: 1; } }
+@keyframes goal-pulse { 0%, 100% { opacity: .07; } 50% { opacity: .16; } }
+@media (prefers-reduced-motion: reduce) {
+  .goal-trail { animation: none; stroke-dashoffset: 0; }
+  .goal-marker { animation: none; opacity: 1; }
+  .goal-flag, .goal-glow { animation: none; }
+}
