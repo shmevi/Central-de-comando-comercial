@@ -110,7 +110,7 @@ function Logbook({ s, r, today }: { s: Summary; r: Range; today: string }) {
   return (
     <Card>
       <CardHeader title="Diário de bordo" icon={<BookOpen size={16} />} subtitle={kind === 'prioridade' ? `Vale para a semana de ${fmtDate(nextMon)}` : `Novos registros em ${fmtDate(date)}`}
-        action={<div className="flex gap-1"><Button variant="secondary" size="sm" onClick={openDiarioChat}><MessageSquare size={14} />Conversar</Button></div>} />
+        action={<div className="flex gap-1"><Button variant="secondary" size="sm" onClick={openDiarioChat}><MessageSquare size={14} />Conversar</Button><Button asChild variant="ghost" size="sm" title="Atualizar o diário e as metas pelo Claude"><Link to="/configuracoes?aba=ia">Conectar IA</Link></Button></div>} />
       <div className="space-y-4 p-5 pt-4">
         <form onSubmit={add} className="space-y-2">
           <div role="radiogroup" aria-label="Tipo de registro" className="flex flex-wrap gap-1.5">

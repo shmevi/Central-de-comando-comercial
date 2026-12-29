@@ -9,7 +9,7 @@ import { TextField, TextArea } from '@/components/ui/form';
 import { useToast } from '@/components/ui/toast';
 import { addDays, fmtDate } from '@/lib/time';
 import { cn } from '@/lib/utils';
-import { createMeta, decrypt, encrypt, unlock } from '@/features/vault/crypto';
+import { createMeta, decrypt, unlock } from '@/features/vault/crypto';
 import { Mountain } from '@/features/goals/Mountain';
 import {
   AREAS, PACE_LABEL, addProgress, bookStats, defaultCamps, emptyGoal, habitTotal, habitWeek, heightLabel, pace, progress, saveBook,
@@ -67,7 +67,7 @@ function LockScreen({ hasKey, onKey }: { hasKey: boolean; onKey: (k: CryptoKey) 
         {err && <p role="alert" className="text-sm text-danger">{err}</p>}
         <Button type="submit" className="w-full" disabled={busy || !pw}>{busy ? 'Aguarde…' : hasKey ? 'Abrir minhas metas' : 'Criar senha e entrar'}</Button>
       </form>
-      {!hasKey && <p className="mt-4 rounded-xl border border-orange/30 bg-orange/5 p-3 text-xs">A senha não fica salva em lugar nenhum: as metas são embaralhadas no seu aparelho antes de ir para o banco. Se esquecer, não dá para recuperar.</p>}
+      {!hasKey && <p className="mt-4 rounded-xl border border-border bg-surface-2 p-3 text-xs text-muted">A senha tranca esta tela. As metas ficam protegidas pelo seu login, e a IA conectada (Configurações › Conexão com IA) também consegue atualizá-las.</p>}
     </Card>
   );
 }
@@ -340,7 +340,8 @@ function Detail({ row, today, onBack, onSave, onEdit, onDelete }: { row: Row; to
 
 // ------------------------------------------------------------------ página
 export default function Metas() {
-  const items = useCollection('goal_items');
+  const items = useCollection('goal_items'); // 0019 (cifradas): só para migrar
+  const goalsCol = useCollection('goals');
   const keys = useCollection('goal_keys');
   const now = useNow();
   const toast = useToast();
@@ -360,28 +361,37 @@ export default function Metas() {
     window.addEventListener('pointerdown', touch); window.addEventListener('keydown', touch);
     return () => { clearInterval(t); window.removeEventListener('pointerdown', touch); window.removeEventListener('keydown', touch); };
   }, [key, lock, toast]);
+  // Metas legíveis (0020): a tela e a IA usam o mesmo registro. A senha continua trancando a tela.
   React.useEffect(() => {
     if (!key) return;
-    let alive = true;
-    Promise.all(items.items.map(async (x) => { try { return { id: x.id, g: { ...emptyGoal(now.date), ...(await decrypt<Goal>(key, x.iv, x.data)) } }; } catch { return null; } }))
-      .then((xs) => { if (alive) setRows(xs.filter(Boolean) as Row[]); });
-    return () => { alive = false; };
-  }, [key, items.items, now.date]);
+    setRows(goalsCol.items.map((x) => ({ id: x.id, g: { ...emptyGoal(now.date), ...(x.data as Partial<Goal>) } })));
+  }, [key, goalsCol.items, now.date]);
+  // Migração única: metas que ainda estão cifradas (0019) viram metas legíveis e o registro antigo some.
+  const migrating = React.useRef(false);
+  React.useEffect(() => {
+    if (!key || migrating.current || !items.items.length) return;
+    migrating.current = true;
+    (async () => {
+      for (const x of items.items) {
+        try { const g = await decrypt<Goal>(key, x.iv, x.data); await goalsCol.create({ data: g as unknown as Record<string, unknown> }); await items.remove(x.id); } catch { /* fica para depois */ }
+      }
+    })().finally(() => { migrating.current = false; });
+  }, [key, items.items]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function save(id: string | null, g: Goal) {
     if (!key) return;
     try {
-      const enc = await encrypt(key, g);
-      if (id) await items.update(id, enc); else { const r = await items.create(enc); setOpen(r.id); }
+      const data = g as unknown as Record<string, unknown>;
+      if (id) await goalsCol.update(id, { data }); else { const r = await goalsCol.create({ data }); setOpen(r.id); }
       if (g.done_at && !rows?.find((x) => x.id === id)?.g.done_at) toast(`Topo alcançado: ${g.title}`);
     } catch (e) { toast((e as Error).message, 'erro'); }
   }
   async function remove(r: Row) {
     if (!(await confirm({ title: 'Excluir meta', message: `Excluir “${r.g.title}” e todo o diário dela?`, danger: true, confirmLabel: 'Excluir' }))) return;
-    await items.remove(r.id).catch((e) => toast(e.message, 'erro')); setOpen(null);
+    await goalsCol.remove(r.id).catch((e) => toast(e.message, 'erro')); setOpen(null);
   }
 
-  const loaded = items.loaded && keys.loaded;
+  const loaded = goalsCol.loaded && keys.loaded && items.loaded;
   const list = (rows ?? []).filter((r) => area === 'Todas' || r.g.area === area).sort((a, b) => Number(!!a.g.done_at) - Number(!!b.g.done_at) || progress(b.g) - progress(a.g));
   const current = open ? rows?.find((r) => r.id === open) ?? null : null;
   const all = rows ?? [];

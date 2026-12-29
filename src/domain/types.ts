@@ -455,6 +455,11 @@ export interface GoalItem extends BaseEntity { iv: string; data: string }
 /** Metas pessoais: sal e bloco de verificação da senha das metas (uma linha por usuário). */
 export interface GoalKey extends BaseEntity { salt: string; iterations: number; check_iv: string; check_data: string }
 
+/** Meta pessoal em JSON (0020): a IA (MCP) e a tela leem o mesmo registro. Ver features/goals/model.ts. */
+export interface GoalRecord extends BaseEntity { data: Record<string, unknown> }
+/** Chave da conexão com IA (0020): só o hash fica no banco. */
+export interface AiToken extends BaseEntity { token_hash?: string; last_used_at?: string | null }
+
 export interface EntityMap {
   institutions: Institution;
   tasks: Task;
@@ -488,6 +493,7 @@ export interface EntityMap {
   project_maps: ProjectMap;
   goal_items: GoalItem;
   goal_keys: GoalKey;
+  goals: GoalRecord;
   settings: Settings;
 }
 
@@ -495,5 +501,5 @@ export type Collection = keyof EntityMap;
 export const COLLECTIONS: Collection[] = [
   'institutions', 'tasks', 'routine_templates', 'routine_blocks', 'agenda_events', 'notes',
   'people', 'feedbacks', 'person_metrics', 'person_calls', 'call_goals', 'dispatch_plans', 'dispatches', 'dispatch_budgets', 'files', 'candidates', 'interviews', 'trainings', 'meetings', 'systems',
-  'improvements', 'objectives', 'projects', 'sync_logs', 'review_queue', 'notion_sync_state', 'report_entries', 'vault_items', 'vault_keys', 'project_maps', 'goal_items', 'goal_keys', 'settings',
+  'improvements', 'objectives', 'projects', 'sync_logs', 'review_queue', 'notion_sync_state', 'report_entries', 'vault_items', 'vault_keys', 'project_maps', 'goal_items', 'goal_keys', 'goals', 'settings',
 ];
