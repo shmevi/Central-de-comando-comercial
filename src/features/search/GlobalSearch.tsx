@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Search } from 'lucide-react';
-import { useCollection } from '@/data/store';
+import { useCollection, useEnsureFrom } from '@/data/store';
 import { useScope } from '@/app/scope';
 import { Dialog } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
@@ -41,6 +41,8 @@ function SearchPanel({ onClose }: { onClose: () => void }) {
   const projects = useCollection('projects');
   const trainings = useCollection('trainings');
   const notes = useCollection('notes');
+  // A busca procura no histórico inteiro: ao abrir, traz as anotações e eventos antigos que ficaram fora da janela.
+  useEnsureFrom('notes', '2000-01-01'); useEnsureFrom('agenda_events', '2000-01-01');
   const [q, setQ] = React.useState('');
   const [active, setActive] = React.useState(0);
   const loading = [people, meetings, events].some((c) => c.loading);

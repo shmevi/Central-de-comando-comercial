@@ -12,7 +12,10 @@ import { WEEKDAYS_SHORT, addDays, fmtDuration, fmtLongDate, toMin, weekdayOf } f
 import { cn } from '@/lib/utils';
 import { useDayBlocks } from '@/features/routine/useDayBlocks';
 import type { Note, RoutineBlock } from '@/domain/types';
-import { quoteOfDay } from '@/domain/quotes';
+// As 159 frases só são baixadas quando o cartão aparece (fora do pacote inicial).
+type QuotesMod = typeof import('@/domain/quotes');
+let quotesP: Promise<QuotesMod> | null = null;
+const loadQuotes = () => (quotesP ??= import('@/domain/quotes'));
 
 /**
  * Tela Hoje — responde "o que eu faço agora?":
@@ -136,7 +139,15 @@ function QuoteCard({ date }: { date: string }) {
   const toast = useToast();
   const [offset, setOffset] = React.useState(0);
   React.useEffect(() => setOffset(0), [date]);
-  const q = quoteOfDay(date, offset);
+  const [mod, setMod] = React.useState<QuotesMod | null>(null);
+  React.useEffect(() => { let alive = true; loadQuotes().then((m) => { if (alive) setMod(m); }, () => null); return () => { alive = false; }; }, []);
+  if (!mod) return (
+    <section aria-label="Frase do dia" className="card p-5 sm:p-6">
+      <p className="text-xs font-bold uppercase tracking-[.12em] text-gold">Frase do dia</p>
+      <div aria-hidden className="mt-4 h-[124px] animate-pulse rounded-lg bg-surface-2" />
+    </section>
+  );
+  const q = mod.quoteOfDay(date, offset);
   const text = `“${q.text}”${q.original ? `\n(${q.original})` : ''}\n— ${q.author}`;
   async function share() {
     try {

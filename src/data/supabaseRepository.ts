@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { BaseEntity, Collection } from '@/domain/types';
-import { RECENT_LIMIT, Repository, RepositoryError, type ListOptions } from './repository';
+import { RECENT_LIMIT, Repository, RepositoryError, WINDOW, type ListOptions } from './repository';
 import { supabase } from './supabaseClient';
 import { isNetworkError } from './net';
 
@@ -57,8 +57,13 @@ export class SupabaseRepository<T extends BaseEntity> implements Repository<T> {
       if (error) this.fail(error, 'Falha ao carregar');
       return ((data ?? []) as T[]).reverse();
     }
-    const page = (from: number, count = false) => this.client().from(this.table).select('*', count ? { count: 'exact' } : undefined)
-      .order('created_at', { ascending: true }).order('id', { ascending: true }).range(from, from + PAGE_SIZE - 1);
+    const w = opts.all ? undefined : WINDOW[this.table];
+    const page = (from: number, count = false) => {
+      let q = this.client().from(this.table).select('*', count ? { count: 'exact' } : undefined);
+      if (w && opts.since) q = q.gte(w.field, opts.since);
+      if (w && opts.until) q = q.lt(w.field, opts.until);
+      return q.order('created_at', { ascending: true }).order('id', { ascending: true }).range(from, from + PAGE_SIZE - 1);
+    };
     const first = await page(0, true);
     if (first.error) this.fail(first.error, 'Falha ao carregar');
     const all = [...((first.data ?? []) as T[])];

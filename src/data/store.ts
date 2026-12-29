@@ -1,11 +1,14 @@
 import { useEffect, useSyncExternalStore, useCallback } from 'react';
 import type { Collection, EntityMap } from '@/domain/types';
 import { repo } from './index';
+import { WINDOW } from './repository';
+import { addDays, todayISO } from '@/lib/time';
 import { isNetworkError } from './net';
 import { OFFLINE, offlineActive, onFlushed, queueOp, readCache, shouldQueue, withQueue, writeCache } from './offline';
 
 /** `offline`: a lista na tela é a cópia guardada no aparelho (o servidor não respondeu). */
-type State<T> = { items: T[]; loading: boolean; loaded: boolean; error: string | null; offline?: boolean };
+/** `from`: coleções com janela (WINDOW) guardam a data mais antiga já carregada (undefined = tudo). */
+type State<T> = { items: T[]; loading: boolean; loaded: boolean; error: string | null; offline?: boolean; from?: string };
 const states = new Map<Collection, State<any>>();
 const listeners = new Map<Collection, Set<() => void>>();
 
@@ -42,8 +45,11 @@ export function load<C extends Collection>(c: C, force = false): Promise<void> {
       if (copy && g === generation && !get(c).loaded) { set(c, { items: copy, loaded: true, offline: true }); cached = true; }
     }
     try {
-      const items = await repo(c).list();
-      if (g === generation) set(c, { items: withQueue(c, items), loading: false, loaded: true, offline: false, error: null });
+      // Janela: dos últimos N dias em diante; numa releitura, mantém o trecho mais antigo que já tinha sido pedido.
+      const w = WINDOW[c];
+      const since = w ? [addDays(todayISO(), -w.days), get(c).from].filter(Boolean).sort()[0] : undefined;
+      const items = await repo(c).list(since ? { since } : {});
+      if (g === generation) set(c, { items: withQueue(c, items), loading: false, loaded: true, offline: false, error: null, from: since });
     } catch (e) {
       if (g !== generation) return;
       if (offlineActive() && isNetworkError(e)) {
@@ -62,6 +68,35 @@ export function refreshOffline(cs?: Collection[]) {
   for (const [c, st] of states) if ((cs ? cs.includes(c) : st.offline) && st.loaded) void load(c, true);
 }
 onFlushed((cs) => refreshOffline(cs));
+
+const extending = new Map<string, Promise<void>>();
+/**
+ * Garante que a coleção (com janela) tenha os registros desde `date`: busca só o trecho que falta e junta ao que já está
+ * em memória. Sem janela, ou já coberto, não faz nada.
+ */
+export async function ensureFrom(c: Collection, date: string): Promise<void> {
+  if (!WINDOW[c] || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
+  await load(c);
+  const s = get(c);
+  if (!s.from || date >= s.from) return;
+  const key = `${c}:${date}`;
+  if (extending.has(key)) return extending.get(key);
+  const g = generation, until = s.from;
+  const p = (async () => {
+    try {
+      const older = await repo(c).list({ since: date, until });
+      if (g !== generation) return;
+      const cur = get(c), ids = new Set(cur.items.map((i) => i.id));
+      set(c, { items: [...older.filter((i) => !ids.has(i.id)), ...cur.items], from: cur.from && cur.from < date ? cur.from : date });
+    } catch { /* sem conexão: fica com o que já tem */ }
+  })().finally(() => extending.delete(key));
+  extending.set(key, p);
+  return p;
+}
+/** Telas que mostram datas antigas: pede o trecho que falta da coleção desde `date`. */
+export function useEnsureFrom(c: Collection, date: string | null | undefined) {
+  useEffect(() => { if (date) void ensureFrom(c, date); }, [c, date]);
+}
 
 /** Carrega várias coleções em paralelo, sem lançar erro (cada coleção guarda o próprio erro). */
 export const prefetch = (cs: readonly Collection[]) => Promise.all(cs.map((c) => load(c)));

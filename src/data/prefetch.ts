@@ -18,7 +18,7 @@ export const ROUTE_DATA: Record<string, readonly Collection[]> = {
   '/treinamentos': ['trainings', 'people'],
   '/reunioes': ['meetings', 'agenda_events'],
   '/projetos': ['projects', 'project_maps'],
-  '/relatorios': ['routine_blocks', 'report_entries', 'notes'],
+  '/relatorios': ['report_entries', 'routine_blocks', 'person_metrics', 'person_calls', 'call_goals', 'dispatches', 'dispatch_budgets', 'meetings', 'trainings', 'feedbacks', 'interviews'],
   '/senhas': ['vault_items', 'vault_keys'],
   '/metas': ['goals', 'goal_keys', 'goal_items'],
   '/configuracoes': ['routine_templates', 'tasks'],

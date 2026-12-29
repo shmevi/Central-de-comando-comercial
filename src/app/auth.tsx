@@ -1,7 +1,10 @@
 import * as React from 'react';
 import { DATA_MODE } from '@/data';
 import { AUTH_LINK_TYPE, DATA_CONFIG, storedSession, supabase } from '@/data/supabaseClient';
-import { ensureSeed, resetSeedGuard } from '@/data/seed';
+// Criação da configuração inicial: só baixada quando a sessão abre (fora do pacote inicial).
+let seedP: Promise<typeof import('@/data/seed')> | null = null;
+const seedMod = () => (seedP ??= import('@/data/seed'));
+const resetSeedGuard = () => { void seedMod().then((m) => m.resetSeedGuard(), () => null); };
 import { prefetch, resetStore } from '@/data/store';
 import { HOME_DATA } from '@/data/prefetch';
 import { isNetworkError, getNet } from '@/data/net';
@@ -51,7 +54,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // esperando a outra). Se for o 1º acesso e o seed criar dados, o cache é zerado e a tela relê tudo.
     void prefetch(HOME_DATA);
     void resumeQueue(); // envia o que ficou na fila da última vez (modo offline)
-    try { if (await ensureSeed()) resetStore(false); setStatus('ready'); }
+    try { if (await (await seedMod()).ensureSeed()) resetStore(false); setStatus('ready'); }
     catch (e) {
       // Sem conexão: entra assim mesmo, com a cópia dos dados guardada no aparelho. O 1º acesso completa depois.
       if (isNetworkError(e)) { resetSeedGuard(); setStatus('ready'); return; }
