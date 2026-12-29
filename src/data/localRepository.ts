@@ -1,6 +1,6 @@
 import type { BaseEntity, Collection } from '@/domain/types';
 import { uid, nowIso } from '@/lib/utils';
-import { RECENT_LIMIT, Repository, RepositoryError, type ListOptions } from './repository';
+import { RECENT_LIMIT, Repository, RepositoryError, WINDOW, type ListOptions } from './repository';
 
 const PREFIX = 'ccc:v1:';
 
@@ -19,7 +19,12 @@ function write<T>(key: string, items: T[]) {
 export class LocalRepository<T extends BaseEntity> implements Repository<T> {
   constructor(private collection: Collection) {}
   async list(opts: ListOptions = {}) {
-    const all = read<T>(this.collection);
+    let all = read<T>(this.collection);
+    const w = opts.all ? undefined : WINDOW[this.collection];
+    if (w && (opts.since || opts.until)) {
+      const v = (x: T) => String((x as unknown as Record<string, unknown>)[w.field] ?? '');
+      all = all.filter((x) => (!opts.since || v(x) >= opts.since) && (!opts.until || v(x) < opts.until));
+    }
     const recent = opts.all ? undefined : RECENT_LIMIT[this.collection];
     return recent ? all.slice(-recent) : all;
   }

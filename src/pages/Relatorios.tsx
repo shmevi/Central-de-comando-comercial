@@ -4,7 +4,7 @@ import {
   AlertTriangle, ArrowDownRight, ArrowUpRight, BookOpen, CalendarClock, ChevronLeft, ChevronRight, Copy, Download, GraduationCap,
   Info, MessageSquare, NotebookPen, Phone, Plus, Send, Sparkles, Star, Timer, Trash2, Trophy, UserSearch, Users,
 } from 'lucide-react';
-import { useCollection } from '@/data/store';
+import { useCollection, useEnsureFrom } from '@/data/store';
 import { useNow, useInstitutions } from '@/app/hooks';
 import { useScope } from '@/app/scope';
 import { PageHeader, Segmented, Loading, Card, CardHeader, Progress } from '@/components/ui/misc';
@@ -180,6 +180,7 @@ export default function Relatorios() {
   };
   const loading = Object.values(cols).some((c) => !c.loaded);
   const { cur, prev } = periodRanges(kind, date);
+  useEnsureFrom('routine_blocks', prev.start); // períodos longos: rotina dos meses antigos
   const match = (id: string | null) => matches(id);
   const data = {
     person_metrics: cols.person_metrics.items, person_calls: cols.person_calls.items, call_goals: cols.call_goals.items,

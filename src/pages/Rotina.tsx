@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { Check, Coffee, Lock, MoreHorizontal, Palmtree, Plus, RefreshCw } from 'lucide-react';
-import { useCollection, actions } from '@/data/store';
+import { useCollection, actions, useEnsureFrom } from '@/data/store';
 import { useNow, useSettings } from '@/app/hooks';
 import { PageHeader, Segmented, Loading, ErrorState, EmptyState, Card, Progress } from '@/components/ui/misc';
 import { Button } from '@/components/ui/button';
@@ -219,6 +219,7 @@ export default function Rotina() {
   const now = useNow();
   const { workday } = useSettings();
   const [date, setDate] = React.useState(now.date);
+  useEnsureFrom('routine_blocks', weekDates(date)[0]); // data antiga: busca os blocos que faltam
   const [view, setView] = React.useState<'dia' | 'semana'>('dia');
   const step = view === 'dia' ? 1 : 7;
   return (

@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { AlertTriangle, Plus, Trash2 } from 'lucide-react';
-import { actions, useCollection } from '@/data/store';
+import { actions, useCollection, useEnsureFrom } from '@/data/store';
 import { useNow, useSettings } from '@/app/hooks';
 import { useScope } from '@/app/scope';
 import { PageHeader, Segmented, Loading, EmptyState, Card, DemoBadge } from '@/components/ui/misc';
@@ -106,6 +106,7 @@ export default function Agenda() {
   const [creating, setCreating] = React.useState<string | null>(null);
   // Período na tela (a visão de mês inclui os dias vizinhos da grade).
   const days = view === 'mes' ? monthGrid(date) : weekDates(date);
+  useEnsureFrom('agenda_events', days[0]); // mês/semana antigos: busca os eventos que faltam
   const google = useGoogleCalendar(signature, days[0], days[days.length - 1]);
   const items: Item[] = [...own, ...google.events.map((g) => ({ id: g.id, date: g.date, start: g.start, end: g.end, title: g.title, kind: 'Google Agenda', institution_id: null, source: 'google' as const, allDay: g.allDay, free: g.free, link: g.link }))];
   const conflicts = conflictingIds(items.filter(busy));
