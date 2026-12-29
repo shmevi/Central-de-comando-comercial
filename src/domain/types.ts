@@ -450,6 +450,11 @@ export interface ProjectMap extends BaseEntity {
   edges: { id: string; source: string; target: string }[];
 }
 
+/** Metas pessoais: meta inteira cifrada no aparelho (iv + data em base64). Ver features/goals. */
+export interface GoalItem extends BaseEntity { iv: string; data: string }
+/** Metas pessoais: sal e bloco de verificação da senha das metas (uma linha por usuário). */
+export interface GoalKey extends BaseEntity { salt: string; iterations: number; check_iv: string; check_data: string }
+
 export interface EntityMap {
   institutions: Institution;
   tasks: Task;
@@ -481,6 +486,8 @@ export interface EntityMap {
   vault_items: VaultItem;
   vault_keys: VaultKey;
   project_maps: ProjectMap;
+  goal_items: GoalItem;
+  goal_keys: GoalKey;
   settings: Settings;
 }
 
@@ -488,5 +495,5 @@ export type Collection = keyof EntityMap;
 export const COLLECTIONS: Collection[] = [
   'institutions', 'tasks', 'routine_templates', 'routine_blocks', 'agenda_events', 'notes',
   'people', 'feedbacks', 'person_metrics', 'person_calls', 'call_goals', 'dispatch_plans', 'dispatches', 'dispatch_budgets', 'files', 'candidates', 'interviews', 'trainings', 'meetings', 'systems',
-  'improvements', 'objectives', 'projects', 'sync_logs', 'review_queue', 'notion_sync_state', 'report_entries', 'vault_items', 'vault_keys', 'project_maps', 'settings',
+  'improvements', 'objectives', 'projects', 'sync_logs', 'review_queue', 'notion_sync_state', 'report_entries', 'vault_items', 'vault_keys', 'project_maps', 'goal_items', 'goal_keys', 'settings',
 ];
